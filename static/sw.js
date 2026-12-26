@@ -1,5 +1,5 @@
 /* Caches design assets only. Pages hold private money data, so they are never stored. */
-const CACHE = 'tourcost-v2';
+const CACHE = 'tourcost-v3';
 const ASSETS = ['/static/offline.html', '/static/icons/mark.svg'];
 
 self.addEventListener('install', (event) => {
