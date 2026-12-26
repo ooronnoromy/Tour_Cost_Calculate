@@ -1,130 +1,35 @@
 {% extends "base.html" %}
-{% block title %}{{ mode }} Tour · TourCost Pro{% endblock %}
+{% from '_macros.html' import icon, csrf with context %}
+{% block title %}{{ mode }} tour · TourCost Pro{% endblock %}
+{% block bar_start %}<a class="icon-btn" href="{{ url_for('view_tour', tour_id=tour['id']) if mode == 'Edit' else url_for('dashboard') }}" aria-label="Back">{{ icon('back') }}</a>{% endblock %}
+{% block bar_title %}{{ 'New tour' if mode == 'Create' else 'Edit tour' }}{% endblock %}
 {% block content %}
-<div class="page-heading">
-    <a class="back-link" href="{{ url_for('dashboard') }}">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        Back to dashboard
-    </a>
-    <div class="page-heading-row">
-        <div>
-            <span class="section-kicker">Tour setup</span>
-            <h1>{{ mode }} tour budget</h1>
-            <p>{% if mode == 'Create' %}Start with the essential trip details. You can add expenses on the next screen.{% else %}Update the trip information below. Existing expenses will stay unchanged.{% endif %}</p>
+<div class="narrow">
+<div class="page-head"><h1>{{ 'New tour' if mode == 'Create' else 'Edit tour' }}</h1></div>
+<form method="post" id="tourForm">{{ csrf() }}
+    <section class="panel fields">
+        <h2>Trip</h2>
+        <div><label class="form-label" for="tourTitle">Tour title</label><input class="form-control" id="tourTitle" name="title" required maxlength="120" value="{{ tour['title'] if tour else '' }}" placeholder="e.g. Cox's Bazar Weekend"></div>
+        <div><label class="form-label" for="destination">Destination</label><input class="form-control" id="destination" name="destination" required maxlength="120" value="{{ tour['destination'] if tour else '' }}" placeholder="e.g. Cox's Bazar, Bangladesh"></div>
+        <div class="two-up">
+            <div><label class="form-label" for="startDate">Start date</label><input type="date" class="form-control" id="startDate" name="start_date" required value="{{ tour['start_date'] if tour else '' }}"></div>
+            <div><label class="form-label" for="endDate">End date</label><input type="date" class="form-control" id="endDate" name="end_date" required value="{{ tour['end_date'] if tour else '' }}"></div>
         </div>
-        <span class="step-pill"><strong>Step 1</strong> of 2 · Trip details</span>
-    </div>
-</div>
-
-<div class="form-layout">
-    <div class="form-surface">
-        <form method="post" id="tourForm">
-            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-            <section class="form-section" aria-labelledby="basicDetailsHeading">
-                <div class="form-section-heading">
-                    <span class="form-section-number">1</span>
-                    <div>
-                        <h2 id="basicDetailsHeading">Basic details</h2>
-                        <p>Give the trip a clear name and destination.</p>
-                    </div>
-                </div>
-                <div class="row g-4">
-                    <div class="col-md-6">
-                        <label class="form-label" for="tourTitle">Tour title <span class="required-mark">*</span></label>
-                        <input class="form-control" id="tourTitle" name="title" required maxlength="120" value="{{ tour['title'] if tour else '' }}" placeholder="e.g. Cox's Bazar Weekend" autofocus>
-                        <div class="field-hint">Use a name that is easy to recognize later.</div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="destination">Destination <span class="required-mark">*</span></label>
-                        <div class="input-with-icon">
-                            <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.3" stroke="currentColor" stroke-width="1.8"/></svg></span>
-                            <input class="form-control" id="destination" name="destination" required maxlength="120" value="{{ tour['destination'] if tour else '' }}" placeholder="e.g. Cox's Bazar, Bangladesh">
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <section class="form-section" aria-labelledby="scheduleHeading">
-                <div class="form-section-heading">
-                    <span class="form-section-number">2</span>
-                    <div>
-                        <h2 id="scheduleHeading">Schedule and group</h2>
-                        <p>Set the travel dates and number of people sharing the budget.</p>
-                    </div>
-                </div>
-                <div class="row g-4">
-                    <div class="col-md-6 col-lg-3">
-                        <label class="form-label" for="startDate">Start date <span class="required-mark">*</span></label>
-                        <input type="date" class="form-control" id="startDate" name="start_date" required value="{{ tour['start_date'] if tour else '' }}">
-                    </div>
-                    <div class="col-md-6 col-lg-3">
-                        <label class="form-label" for="endDate">End date <span class="required-mark">*</span></label>
-                        <input type="date" class="form-control" id="endDate" name="end_date" required value="{{ tour['end_date'] if tour else '' }}">
-                        <div class="field-hint">Must be on or after the start date.</div>
-                    </div>
-                    <div class="col-md-6 col-lg-3">
-                        <label class="form-label" for="travelers">Travelers <span class="required-mark">*</span></label>
-                        <div class="input-with-icon">
-                            <span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-                            <input type="number" min="1" max="10000" class="form-control" id="travelers" name="travelers" required value="{{ tour['travelers'] if tour else 1 }}">
-                        </div>
-                    </div>
-                    <div class="col-md-6 col-lg-3">
-                        <label class="form-label" for="budgetLimit">Budget target <span class="optional-label">Optional</span></label>
-                        <div class="money-input">
-                            <span>&#2547;</span>
-                            <input type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" class="form-control" id="budgetLimit" name="budget_limit" value="{{ tour['budget_limit'] if tour and tour['budget_limit'] else '' }}" placeholder="0.00">
-                        </div>
-                        <div class="field-hint">Enables budget progress and overspend alerts.</div>
-                    </div>
-                    <div class="col-12">
-                        <div class="form-label">Traveller names <span class="required-mark">*</span></div>
-                        <div class="row g-3" id="travellerNameFields"></div>
-                        <div class="field-hint">A name box is added automatically for every traveler.</div>
-                    </div>
-                </div>
-            </section>
-
-            <section class="form-section" aria-labelledby="notesHeading">
-                <div class="form-section-heading">
-                    <span class="form-section-number">3</span>
-                    <div>
-                        <h2 id="notesHeading">Notes <span class="optional-label">Optional</span></h2>
-                        <p>Keep useful planning information with the tour.</p>
-                    </div>
-                </div>
-                <label class="visually-hidden" for="tourNotes">Tour notes</label>
-                <textarea class="form-control" id="tourNotes" rows="4" name="notes" maxlength="1000" placeholder="Hotel, transport plan, meeting point, reminders...">{{ tour['notes'] if tour else '' }}</textarea>
-            </section>
-
-            <div class="form-actions">
-                <a class="btn btn-secondary-soft" href="{{ url_for('dashboard') }}">Cancel</a>
-                <button class="btn btn-primary btn-icon" type="submit">
-                    <span>{{ mode }} tour</span>
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-            </div>
-        </form>
-    </div>
-
-    <aside class="workflow-card" aria-labelledby="nextStepsHeading">
-        <div class="workflow-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 7v5l3 2M16 3h5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-        <span class="section-kicker">What happens next?</span>
-        <h2 id="nextStepsHeading">Build your budget in two simple steps</h2>
-        <ol class="workflow-list">
-            <li class="active"><span>1</span><div><strong>Save trip details</strong><small>Traveller, destination, dates, and group size.</small></div></li>
-            <li><span>2</span><div><strong>Add expenses</strong><small>Record transport, hotel, food, and other costs.</small></div></li>
-        </ol>
-        <div class="info-callout">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5m0-8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <p>You can edit these details anytime without losing saved expenses.</p>
-        </div>
-        <div class="trip-preview" aria-live="polite">
-            <span>Trip snapshot</span>
-            <div><small>Duration</small><strong id="tripDuration">Choose travel dates</strong></div>
-            <div><small>Target</small><strong id="tripBudget">No target set</strong></div>
-        </div>
-    </aside>
+    </section>
+    <section class="panel fields">
+        <h2>Travellers</h2>
+        <div><label class="form-label" for="travelers">How many people share the cost</label>
+            <div class="stepper"><button type="button" class="icon-btn" data-step="-1" aria-label="One fewer traveller"><span aria-hidden="true">−</span></button><input type="number" min="1" max="10000" inputmode="numeric" class="form-control" id="travelers" name="travelers" required value="{{ tour['travelers'] if tour else 1 }}"><button type="button" class="icon-btn" data-step="1" aria-label="One more traveller">{{ icon('plus') }}</button></div></div>
+        <div class="two-up" id="travellerNameFields"></div>
+    </section>
+    <section class="panel fields">
+        <h2>Budget and notes</h2>
+        <div><label class="form-label" for="budgetLimit">Group budget <span class="optional">Optional</span></label><div class="money-input"><span aria-hidden="true">&#2547;</span><input type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" class="form-control" id="budgetLimit" name="budget_limit" value="{{ '{:.2f}'.format(tour['budget_limit']) if tour and tour['budget_limit'] else '' }}" placeholder="0.00"></div><p class="hint">Shows how much is left and warns you when spending gets close.</p></div>
+        <div><label class="form-label" for="tourNotes">Notes <span class="optional">Optional</span></label><textarea class="form-control" id="tourNotes" rows="4" name="notes" maxlength="1000" placeholder="Hotel, meeting point, reminders">{{ tour['notes'] if tour else '' }}</textarea></div>
+        <dl class="preview" aria-live="polite"><div><dt>Length</dt><dd id="tripDuration"></dd></div><div><dt>Budget each</dt><dd id="tripBudget"></dd></div></dl>
+    </section>
+    <div class="form-actions"><a class="btn btn-quiet" href="{{ url_for('view_tour', tour_id=tour['id']) if mode == 'Edit' else url_for('dashboard') }}">Cancel</a><button class="btn btn-go" type="submit">{{ 'Create tour' if mode == 'Create' else 'Save changes' }}</button></div>
+</form>
 </div>
 {% endblock %}
 {% block scripts %}
@@ -143,8 +48,7 @@ function syncTravellerNameFields(initialNames = null) {
     travellerNameFields.replaceChildren();
     for (let index = 0; index < count; index += 1) {
         const column = document.createElement('div');
-        column.className = 'col-md-6';
-        const label = document.createElement('label');
+                const label = document.createElement('label');
         label.className = 'form-label';
         label.htmlFor = `travellerName${index + 1}`;
         label.textContent = `Traveller ${index + 1}`;
@@ -171,16 +75,20 @@ function updateTripPreview() {
         const days = Math.round((new Date(endDate.value + 'T00:00:00') - new Date(startDate.value + 'T00:00:00')) / 86400000) + 1;
         tripDuration.textContent = `${days} ${days === 1 ? 'day' : 'days'}`;
     } else {
-        tripDuration.textContent = 'Choose travel dates';
+        tripDuration.textContent = 'Choose dates';
     }
     const target = Number(budgetLimit.value || 0);
-    tripBudget.textContent = target > 0 ? `৳${target.toLocaleString(undefined, {maximumFractionDigits: 2})}` : 'No target set';
+    const people = Math.max(Number(travelers.value) || 1, 1);
+    tripBudget.textContent = target > 0 ? `৳${(target / people).toLocaleString(undefined, {maximumFractionDigits: 0})}` : 'No budget set';
 }
 startDate.addEventListener('change', () => { syncEndDate(); updateTripPreview(); });
 endDate.addEventListener('change', updateTripPreview);
 budgetLimit.addEventListener('input', updateTripPreview);
-travelers.addEventListener('change', () => syncTravellerNameFields());
-travelers.addEventListener('input', () => syncTravellerNameFields());
+travelers.addEventListener('input', () => { syncTravellerNameFields(); updateTripPreview(); });
+document.querySelectorAll('[data-step]').forEach((button) => button.addEventListener('click', () => {
+    travelers.value = Math.max(1, Math.min((Number(travelers.value) || 1) + Number(button.dataset.step), Number(travelers.max)));
+    travelers.dispatchEvent(new Event('input'));
+}));
 syncTravellerNameFields(initialTravellerNames);
 syncEndDate();
 updateTripPreview();

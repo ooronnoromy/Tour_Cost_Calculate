@@ -1,148 +1,137 @@
+{% from '_macros.html' import icon, csrf, sheet, sheet_actions, money_field, notes_field with context %}
+{% set ep = request.endpoint %}
+{% set on_tour = ep == 'view_tour' %}
+{% set nav = [
+    ('dashboard', 'home', 'Tours', ep in ('dashboard', 'view_tour', 'edit_tour', 'new_tour')),
+    ('insights_page', 'chart', 'Insights', ep == 'insights_page'),
+    ('personal_expenses', 'wallet', 'Personal', ep == 'personal_expenses'),
+    ('account', 'user', 'Account', ep == 'account' or ep == 'manage_users')
+] %}
 <!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f7f2">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#eef3f2">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="TourCost">
     <title>{% block title %}TourCost Pro{% endblock %}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script>document.documentElement.dataset.theme = localStorage.getItem('tourcost-theme') || 'light';</script>
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+    <link rel="preload" href="{{ url_for('static', filename='fonts/anek-bangla-latin-wdth-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <script>
+        (function () {
+            var saved = null;
+            try { saved = localStorage.getItem('tourcost-theme'); } catch (error) { /* storage blocked */ }
+            document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        })();
+    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body class="{% if is_logged_in %}has-nav{% endif %} page-{{ ep }}">
+{% include '_sprite.html' %}
 <a class="skip-link" href="#main-content">Skip to main content</a>
-<div class="page-shell">
-<nav class="navbar navbar-expand-lg navbar-dark app-navbar">
-    <div class="container nav-container">
-        <a class="navbar-brand brand-mark" href="{{ url_for('dashboard') }}">
-            <span class="brand-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">
-                    <path d="M7 7V5.8A4.8 4.8 0 0 1 11.8 1h.4A4.8 4.8 0 0 1 17 5.8V7" stroke="currentColor" stroke-width="1.8"/>
-                    <rect x="3" y="7" width="18" height="14" rx="4" stroke="currentColor" stroke-width="1.8"/>
-                    <path d="M8 12h8M8 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                </svg>
-            </span>
-            <span>
-                <strong>TourCost</strong>
-                <small>Plan with clarity</small>
-            </span>
-        </a>
-        {% if is_logged_in %}
-        <button class="navbar-toggler ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#primaryNav" aria-controls="primaryNav" aria-expanded="false" aria-label="Open navigation menu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="primaryNav">
-            <div class="navbar-nav app-nav-links" aria-label="Primary navigation">
-                <a class="nav-link {% if request.endpoint in ('dashboard', 'view_tour', 'edit_tour') %}active{% endif %}" href="{{ url_for('dashboard') }}" {% if request.endpoint in ('dashboard', 'view_tour', 'edit_tour') %}aria-current="page"{% endif %}>
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                    Dashboard
-                </a>
-                <a class="nav-link {% if request.endpoint == 'new_tour' %}active{% endif %}" href="{{ url_for('new_tour') }}" {% if request.endpoint == 'new_tour' %}aria-current="page"{% endif %}>
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                    New tour
-                </a>
-                <a class="nav-link {% if request.endpoint in ('personal_expenses', 'edit_personal_expense', 'delete_personal_expense') %}active{% endif %}" href="{{ url_for('personal_expenses') }}" {% if request.endpoint == 'personal_expenses' %}aria-current="page"{% endif %}>
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H19a1 1 0 0 1 1 1v13H6.5A2.5 2.5 0 0 1 4 16.5v-9Zm0 0A2.5 2.5 0 0 0 6.5 10H20m-4 4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    Personal
-                </a>
-                {% if can_manage_users %}
-                <a class="nav-link {% if request.endpoint == 'manage_users' %}active{% endif %}" href="{{ url_for('manage_users') }}" {% if request.endpoint == 'manage_users' %}aria-current="page"{% endif %}>
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7-1v6m-3-3h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                    Users
-                </a>
-                {% endif %}
-            </div>
-            <div class="navbar-account">
-                <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme" title="Switch color theme">
-                    <svg class="theme-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                    <svg class="theme-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 15.4A8.5 8.5 0 0 1 8.6 4 8.5 8.5 0 1 0 20 15.4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                </button>
-                <div class="user-pill">
-                    <span class="user-avatar">{{ current_user['full_name'][0]|upper }}</span>
-                    <span>
-                        <strong>{{ current_user['full_name'] }}</strong>
-                        <small>{{ current_user['role'].replace('_', ' ')|title }}</small>
-                    </span>
-                </div>
-                <form method="post" action="{{ url_for('logout') }}">
-                    {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-                    <button class="logout-button" type="submit" aria-label="Sign out">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4m5-4 4-3-4-3m4 3H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <span>Sign out</span>
-                    </button>
-                </form>
-            </div>
-        </div>
-        {% endif %}
-    </div>
-</nav>
 
-<main class="container app-main" id="main-content" tabindex="-1">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}
-            <div class="alert alert-{{ category }} alert-dismissible fade show app-alert" role="alert">
-                <span class="alert-icon" aria-hidden="true">{% if category == 'success' %}✓{% elif category in ('danger', 'warning') %}!{% else %}i{% endif %}</span>
-                <span>{{ message }}</span>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss message"></button>
-            </div>
+{% if is_logged_in %}
+<aside class="sidebar">
+    <a class="brand" href="{{ url_for('dashboard') }}"><img src="{{ url_for('static', filename='icons/mark.svg') }}" alt="" width="34" height="34"><span>TourCost</span></a>
+    <a class="btn btn-go sidebar-new" href="{{ url_for('new_tour') }}">{{ icon('plus') }}New tour</a>
+    <nav aria-label="Main">
+        {% for endpoint, glyph, label, active in nav if endpoint != 'account' %}
+        <a href="{{ url_for(endpoint) }}" {% if active %}aria-current="page"{% endif %}>{{ icon(glyph) }}{{ label }}</a>
         {% endfor %}
-    {% endwith %}
+        {% if can_manage_users %}<a href="{{ url_for('manage_users') }}" {% if ep == 'manage_users' %}aria-current="page"{% endif %}>{{ icon('users') }}Users</a>{% endif %}
+    </nav>
+    <div class="sidebar-foot">
+        <button type="button" class="sidebar-theme" data-theme-toggle>{{ icon('sun') }}{{ icon('moon') }}<span data-theme-label>Dark theme</span></button>
+        <a class="sidebar-user" href="{{ url_for('account') }}" {% if ep == 'account' %}aria-current="page"{% endif %}>
+            <span class="avatar">{{ current_user['full_name'][0]|upper }}</span>
+            <span><strong>{{ current_user['full_name'] }}</strong><small>{{ current_user['role'].replace('_', ' ')|capitalize }}</small></span>
+        </a>
+    </div>
+</aside>
+
+<header class="topbar">
+    {% block bar_start %}<a class="topbar-mark" href="{{ url_for('dashboard') }}" aria-label="TourCost home"><img src="{{ url_for('static', filename='icons/mark.svg') }}" alt="" width="32" height="32"></a>{% endblock %}
+    <strong>{% block bar_title %}TourCost{% endblock %}</strong>
+    <button type="button" class="icon-btn" data-theme-toggle aria-label="Switch color theme">{{ icon('sun') }}{{ icon('moon') }}</button>
+</header>
+{% endif %}
+
+<main id="main-content" tabindex="-1">
     {% block content %}{% endblock %}
 </main>
 
-<footer class="container app-footer">
-    <span>TourCost</span>
-    <span class="footer-dot" aria-hidden="true"></span>
-    <span>Plan clearly. Travel freely.</span>
-</footer>
+<div class="toasts" aria-live="polite">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="toast-note is-{{ category }}" role="{{ 'alert' if category in ('danger', 'warning') else 'status' }}">
+        <span>{{ message }}</span>
+        <button type="button" class="icon-btn" data-dismiss-toast aria-label="Dismiss message">{{ icon('close') }}</button>
+    </div>
+    {% endfor %}
+    {% endwith %}
 </div>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-const themeButton = document.querySelector('[data-theme-toggle]');
-function syncThemeLabel() {
-    if (!themeButton) return;
-    const dark = document.documentElement.dataset.theme === 'dark';
-    themeButton.setAttribute('aria-label', dark ? 'Use light theme' : 'Use dark theme');
-    document.querySelector('meta[name="theme-color"]').content = dark ? '#151817' : '#f6f7f2';
-}
-themeButton?.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('tourcost-theme', next);
-    syncThemeLabel();
-});
-syncThemeLabel();
-document.addEventListener('keydown', (event) => {
-    if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
-        const search = document.querySelector('input[type="search"], #tourSearch, #filterSearch');
-        if (search) { event.preventDefault(); search.focus(); }
-    }
-});
-document.querySelectorAll('form').forEach((form) => {
-    form.addEventListener('submit', () => {
-        if (!form.checkValidity()) return;
-        const button = form.querySelector('button[type="submit"]');
-        if (!button || button.dataset.submitting === 'true') return;
-        button.dataset.submitting = 'true';
-        button.classList.add('is-loading');
-        button.setAttribute('aria-busy', 'true');
-        window.setTimeout(() => { button.disabled = true; }, 0);
-    });
-});
-document.querySelectorAll('[data-password-toggle]').forEach((button) => {
-    const input = document.getElementById(button.getAttribute('aria-controls'));
-    if (!input) return;
-    button.addEventListener('click', () => {
-        const willShow = input.type === 'password';
-        input.type = willShow ? 'text' : 'password';
-        button.setAttribute('aria-pressed', String(willShow));
-        button.setAttribute('aria-label', willShow ? 'Hide password' : 'Show password');
-    });
-});
-</script>
+
+{% if is_logged_in %}
+<nav class="tabbar" aria-label="Main">
+    {% for endpoint, glyph, label, active in nav %}
+    {% if loop.index == 3 %}
+    <button type="button" class="tabbar-add" data-bs-toggle="modal" data-bs-target="{{ '#addPersonalModal' if ep == 'personal_expenses' else '#addExpenseModal' }}" aria-label="{{ 'Add personal expense' if ep == 'personal_expenses' else 'Add expense' }}">{{ icon('plus') }}</button>
+    {% endif %}
+    <a href="{{ url_for(endpoint) }}" {% if active %}aria-current="page"{% endif %}>{{ icon(glyph) }}<span>{{ label }}</span></a>
+    {% endfor %}
+</nav>
+
+{# One add-expense sheet for the whole app. On a tour page the tour is already known. #}
+{% if ep != 'personal_expenses' %}
+{% set tour_options = [] if on_tour else quick_add_tours() %}
+{% call sheet('addExpenseModal', 'Add expense', tour['title'] if on_tour else 'Shared with everyone on the tour.') %}
+{% if on_tour or tour_options %}
+<form method="post" action="{{ url_for('add_expense', tour_id=tour['id']) if on_tour else url_for('quick_add_expense') }}" id="expenseForm">
+    {{ csrf() }}
+    <div class="modal-body fields">
+        {% if not on_tour %}
+        <div><label class="form-label" for="quickTour">Tour</label><select class="form-select" id="quickTour" name="tour_id" required>{% for option in tour_options %}<option value="{{ option['id'] }}">{{ option['title'] }}</option>{% endfor %}</select></div>
+        {% endif %}
+        <div class="amount-hero">{{ money_field('expenseAmount') }}</div>
+        <div>
+            <label class="form-label" for="expenseCategory">Category</label>
+            <div class="chips" data-chips-for="expenseCategory">
+                {% for details in EXPENSE_CATEGORY_DETAILS.values() %}<button type="button" class="chip" data-value="{{ details['label'] }}">{{ icon(details['icon']) }}{{ details['label'] }}</button>{% endfor %}
+            </div>
+            <input class="form-control" id="expenseCategory" name="category" maxlength="60" placeholder="Pick one above or type your own" autocomplete="off" required>
+        </div>
+        <div><label class="form-label" for="expenseDate">Date</label><input type="date" class="form-control" id="expenseDate" name="expense_date" value="{{ today_iso }}" required></div>
+        {{ notes_field('expenseNotes', 'e.g. Train tickets to Chattogram') }}
+        {% if on_tour %}
+        <dl class="preview" data-preview data-total="{{ costs['grand_total'] }}" data-travelers="{{ tour['travelers'] }}" aria-live="polite">
+            <div><dt>New total</dt><dd data-preview-total>{{ costs['grand_total']|taka }}</dd></div>
+            <div><dt>Per person</dt><dd data-preview-person>{{ costs['per_person']|taka }}</dd></div>
+        </dl>
+        {% endif %}
+    </div>
+    {{ sheet_actions('Add expense') }}
+</form>
+{% else %}
+<div class="modal-body"><p>Expenses belong to a tour. Create a tour first, then add what you spend.</p><a class="btn btn-go" href="{{ url_for('new_tour') }}">{{ icon('plus') }}New tour</a></div>
+{% endif %}
+{% endcall %}
+{% endif %}
+
+{% block sheets %}{% endblock %}
+
+{% call sheet('confirmModal', 'Are you sure?') %}
+<div class="modal-body"><p data-confirm-text></p></div>
+<div class="modal-footer"><button type="button" class="btn btn-quiet" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-danger" data-confirm-yes>Delete</button></div>
+{% endcall %}
+{% endif %}
+
+<div class="chart-tip" role="presentation" hidden></div>
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

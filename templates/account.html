@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from '_macros.html' import icon, csrf, password_field with context %}
+{% block title %}Account · TourCost Pro{% endblock %}
+{% block bar_title %}Account{% endblock %}
+{% block content %}
+<div class="narrow">
+<div class="page-head"><div class="identity"><span class="avatar is-large">{{ current_user['full_name'][0]|upper }}</span><div><h1>{{ current_user['full_name'] }}</h1><p>@{{ current_user['username'] }}, {{ current_user['role'].replace('_', ' ') }}</p></div></div></div>
+<ul class="menu-list">
+    {% if can_manage_users %}<li><a href="{{ url_for('manage_users') }}">{{ icon('users') }}<span>Manage users</span>{{ icon('next') }}</a></li>{% endif %}
+    <li><button type="button" data-theme-toggle>{{ icon('sun') }}{{ icon('moon') }}<span data-theme-label>Dark theme</span></button></li>
+    <li><form method="post" action="{{ url_for('logout') }}">{{ csrf() }}<button type="submit">{{ icon('logout') }}<span>Sign out</span></button></form></li>
+</ul>
+<form class="panel fields" method="post">{{ csrf() }}
+    <h2>Your details</h2>
+    <div><label class="form-label" for="fullName">Full name</label><input class="form-control" id="fullName" name="full_name" maxlength="120" value="{{ current_user['full_name'] }}" autocomplete="name" required></div>
+    <h2>Change password</h2>
+    <div><label class="form-label" for="currentPassword">Current password</label>{{ password_field('currentPassword', 'current_password', 'current-password', 'Only needed to change it', required=false, minlength=0) }}</div>
+    <div><label class="form-label" for="newPassword">New password</label>{{ password_field('newPassword', 'new_password', 'new-password', 'At least 8 characters', required=false) }}</div>
+    <button class="btn btn-solid" type="submit">Save changes</button>
+</form>
+</div>
+{% endblock %}

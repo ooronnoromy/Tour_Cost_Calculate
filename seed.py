@@ -11,10 +11,11 @@ with get_db() as conn:
     if count == 0:
         cursor = conn.execute(
             """INSERT INTO tours (
-                title, destination, start_date, end_date, travelers, notes, total_cost, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                title, traveller_name, destination, start_date, end_date, travelers, notes, total_cost, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 "Cox's Bazar Group Tour",
+                "Ayesha Rahman\nKarim Hasan\nNadia Islam\nRafi Ahmed",
                 "Cox's Bazar, Bangladesh",
                 "2026-09-10",
                 "2026-09-13",

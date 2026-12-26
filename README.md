@@ -25,9 +25,17 @@ An advanced Python web application for calculating and managing tour budgets.
 - Expense ownership controls for safe editing and deletion
 - Printable budget page / browser "Save as PDF"
 - Dedicated A4 report for each selected tour with complete details and expense records
-- Responsive Bootstrap interface
-- Modern editorial dashboard design with light and dark themes
-- Purpose-built travel photography and accessible responsive navigation
+- Settle up: shows who should pay whom, based on the payments recorded
+- Budget pace: compares money spent with how much of the trip has passed
+- Day-by-day plan and a shared checklist for every tour
+- Insights page with spending by month, category, and tour
+- Add an expense from any screen
+- Share a tour summary by WhatsApp or copied text
+- Copy a tour as the starting point for a new one
+- Account page for changing your own name and password
+- Light and dark themes
+- Phone layout with bottom navigation and bottom sheets, installable to the home screen
+- Works without outside services: Bootstrap and fonts are bundled
 - Integration tests for privacy and expense permissions
 
 ## Run on Windows
@@ -84,16 +92,27 @@ tour_cost_calculator/
 ├── seed.py
 ├── requirements.txt
 ├── README.md
+├── tests/
 ├── static/
-│   └── style.css
+│   ├── style.css            screen design, light and dark, phone layout
+│   ├── print.css            A4 report
+│   ├── app.js               sheets, tabs, filters, checklist
+│   ├── sw.js                offline support (never stores private pages)
+│   ├── manifest.webmanifest
+│   ├── offline.html
+│   ├── fonts/ icons/ vendor/
+│   └── travel-hero.webp
 └── templates/
-    ├── base.html
-    ├── dashboard.html
-    ├── login.html
-    ├── users.html
-    ├── tour_form.html
-    └── tour_detail.html
+    ├── base.html            navigation and the add-expense sheet
+    ├── _macros.html         shared pieces (icons, bars, sheets, fields)
+    ├── dashboard.html, tour_detail.html, tour_form.html, print_tour.html
+    ├── insights.html, personal_expenses.html
+    └── login.html, account.html, users.html
 ```
+
+## Install on a phone
+
+Open the site in the phone's browser and choose "Add to Home screen". Installing and the offline page need the site to be served over HTTPS.
 
 ## Production note
 

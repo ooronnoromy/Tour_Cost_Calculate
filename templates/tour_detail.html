@@ -1,363 +1,262 @@
 {% extends "base.html" %}
+{% from '_macros.html' import icon, csrf, pace, columns, category_bars, sheet, sheet_actions, money_field, notes_field, delete_button, edit_button with context %}
 {% block title %}{{ tour['title'] }} · TourCost Pro{% endblock %}
+{% block bar_start %}<a class="icon-btn" href="{{ url_for('dashboard') }}" aria-label="Back to tours">{{ icon('back') }}</a>{% endblock %}
+{% block bar_title %}{{ tour['title'] }}{% endblock %}
 {% block content %}
-<section class="detail-hero no-print">
-    <div class="detail-hero-main">
-        <a href="{{ url_for('dashboard') }}" class="back-link back-link-light">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            All tours
-        </a>
-        <span class="detail-status status-{{ insights['status'] }}"><i></i>{{ insights['status_label'] }} · {{ insights['timing_label'] }}</span>
+{% set over = insights['over_budget'] %}
+<section class="tour-hero">
+    <div class="tour-hero-copy">
+        <p class="feature-when">{% if insights['status'] == 'active' %}Day {{ insights['days_gone'] }} of {{ insights['duration_days'] }}{% else %}{{ insights['timing_label'] }}{% endif %}</p>
         <h1>{{ tour['title'] }}</h1>
-        <div class="detail-meta">
-            <span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.8"/></svg>{{ get_traveller_names(tour)|join(', ') or 'Travellers not recorded' }}</span>
-            <span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.3" stroke="currentColor" stroke-width="1.8"/></svg>{{ tour['destination'] }}</span>
-            <span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M8 3v4m8-4v4M3 10h18" stroke="currentColor" stroke-width="1.8"/></svg>{{ tour['start_date'] }} → {{ tour['end_date'] }}</span>
-            <span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.8"/></svg>{{ tour['travelers'] }} {% if tour['travelers'] == 1 %}traveler{% else %}travelers{% endif %}</span>
-            <span>{{ insights['duration_days'] }} {% if insights['duration_days'] == 1 %}day{% else %}days{% endif %}</span>
+        <ul class="facts">
+            <li>{{ icon('pin') }}{{ tour['destination'] }}</li>
+            <li>{{ icon('calendar') }}{{ date_range(tour['start_date'], tour['end_date']) }}</li>
+            <li>{{ icon('users') }}{{ tour['travelers'] }} traveller{{ '' if tour['travelers'] == 1 else 's' }}</li>
+        </ul>
+    </div>
+    <div class="tour-hero-actions">
+        <button class="btn btn-go only-wide" type="button" data-bs-toggle="modal" data-bs-target="#addExpenseModal">{{ icon('plus') }}Add expense</button>
+        <button class="btn btn-glass" type="button" data-bs-toggle="modal" data-bs-target="#recordPaymentModal">{{ icon('cash') }}Record payment</button>
+        <button class="btn btn-glass" type="button" data-bs-toggle="modal" data-bs-target="#shareModal">{{ icon('share') }}Share</button>
+        <div class="dropdown">
+            <button class="btn btn-glass" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">{{ icon('more') }}</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><a class="dropdown-item" href="{{ url_for('edit_tour', tour_id=tour['id']) }}">{{ icon('edit') }}Edit tour</a></li>
+                <li><form method="post" action="{{ url_for('duplicate_tour', tour_id=tour['id']) }}">{{ csrf() }}<button class="dropdown-item" type="submit">{{ icon('copy') }}Duplicate tour</button></form></li>
+                <li><a class="dropdown-item" href="{{ url_for('print_tour', tour_id=tour['id']) }}">{{ icon('print') }}Print A4 report</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('export_tour_expenses', tour_id=tour['id']) }}">{{ icon('download') }}Export expenses (CSV)</a></li>
+                {% if is_super_admin %}
+                <li><hr class="dropdown-divider"></li>
+                <li><form method="post" action="{{ url_for('delete_tour', tour_id=tour['id']) }}" data-confirm="Delete “{{ tour['title'] }}” with all its expenses, payments, and plans? This cannot be undone.">{{ csrf() }}<button class="dropdown-item is-danger" type="submit">{{ icon('trash') }}Delete tour</button></form></li>
+                {% endif %}
+            </ul>
         </div>
     </div>
-    <div class="detail-hero-actions">
-        <a class="btn btn-ghost-light btn-icon" href="{{ url_for('export_tour_expenses', tour_id=tour['id']) }}">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 20h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Export CSV
-        </a>
-        <button class="btn btn-ghost-light btn-icon" type="button" data-bs-toggle="modal" data-bs-target="#recordPaymentModal">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 7h16M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5"/></svg>
-            Record payment
-        </button>
-        <a class="btn btn-ghost-light btn-icon" href="{{ url_for('print_tour', tour_id=tour['id']) }}">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7v-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-            Print A4
-        </a>
-        <a class="btn btn-light btn-icon" href="{{ url_for('edit_tour', tour_id=tour['id']) }}">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z" stroke="currentColor" stroke-width="1.8"/></svg>
-            Edit tour
-        </a>
-    </div>
 </section>
 
-<section class="detail-summary-grid" aria-label="Tour totals">
-    <article class="detail-summary-card primary">
-        <span>Total spent</span><strong>&#2547;{{ "{:,.2f}".format(costs['grand_total']) }}</strong><small>All recorded expenses</small>
-    </article>
-    <article class="detail-summary-card {% if insights['over_budget'] %}summary-danger{% endif %}">
+<section class="money-board" aria-label="Tour money">
+    <div class="money-main">
+        <span>Total spent</span>
+        <strong>{{ costs['grand_total']|taka }}</strong>
         {% if insights['budget_limit'] > 0 %}
-        <span>{% if insights['over_budget'] %}Over budget{% else %}Budget remaining{% endif %}</span><strong>&#2547;{{ "{:,.2f}".format((-insights['budget_remaining']) if insights['over_budget'] else insights['budget_remaining']) }}</strong><small>Target: &#2547;{{ "{:,.2f}".format(insights['budget_limit']) }}</small>
+        {{ pace(insights) }}
+        <p>{{ '{:.0f}'.format(insights['budget_percent']) }}% of the {{ insights['budget_limit']|taka(0) }} budget{% if insights['status'] == 'active' %}, with {{ '{:.0f}'.format(insights['time_percent']) }}% of the trip gone{% endif %}.</p>
         {% else %}
-        <span>Budget target</span><strong>Not set</strong><small><a href="{{ url_for('edit_tour', tour_id=tour['id']) }}">Add a target</a> for alerts</small>
-        {% endif %}
-    </article>
-    <article class="detail-summary-card">
-        <span>Per person</span><strong>&#2547;{{ "{:,.2f}".format(costs['per_person']) }}</strong><small>Split across {{ tour['travelers'] }}</small>
-    </article>
-    <article class="detail-summary-card">
-        <span>Money received</span><strong>&#2547;{{ "{:,.2f}".format(payments_total) }}</strong><small>{{ payments|length }} payment {% if payments|length == 1 %}record{% else %}records{% endif %}</small>
-    </article>
-</section>
-
-<div class="detail-layout">
-    <div class="detail-main-column">
-        {% if insights['budget_limit'] > 0 %}
-        <section class="content-surface budget-health {% if insights['over_budget'] %}is-over{% endif %}" aria-labelledby="budgetHealthHeading">
-            <div class="surface-heading surface-heading-split">
-                <div><span class="section-kicker">Budget health</span><h2 id="budgetHealthHeading">{% if insights['over_budget'] %}Target exceeded{% elif insights['budget_percent'] >= 80 %}Approaching the target{% else %}Spending is on track{% endif %}</h2><p>{{ "{:.0f}".format(insights['budget_percent']) }}% of the planned budget has been recorded.</p></div>
-                <strong>&#2547;{{ "{:,.2f}".format(costs['grand_total']) }} / &#2547;{{ "{:,.2f}".format(insights['budget_limit']) }}</strong>
-            </div>
-            <div class="budget-health-meter"><span style="width: {{ insights['budget_progress'] }}%"></span></div>
-        </section>
-        {% endif %}
-        <section class="content-surface" aria-labelledby="paymentLogHeading">
-            <div class="surface-heading surface-heading-split">
-                <div><span class="section-kicker">Collections</span><h2 id="paymentLogHeading">Traveller payments</h2><p>Each traveller's paid, due, and backable amounts based on a &#2547;{{ "{:,.2f}".format(costs['per_person']) }} per-person cost.</p></div>
-                <span class="total-chip">Received &#2547;{{ "{:,.2f}".format(payments_total) }}</span>
-            </div>
-            <div class="table-responsive">
-                <table class="table app-table mobile-stack-table payment-balance-table">
-                    <thead><tr><th scope="col">Traveller</th><th scope="col">Per-person cost</th><th scope="col">Total paid</th><th scope="col">Due amount</th><th scope="col">Backable</th></tr></thead>
-                    <tbody>
-                        {% for balance in traveller_balances %}
-                        <tr>
-                            <td data-label="Traveller"><strong>{{ balance['name'] }}</strong></td>
-                            <td data-label="Per-person cost">&#2547;{{ "{:,.2f}".format(balance['share']) }}</td>
-                            <td data-label="Total paid"><strong>&#2547;{{ "{:,.2f}".format(balance['paid']) }}</strong></td>
-                            <td data-label="Due amount"><strong class="{% if balance['due'] > 0 %}balance-due{% endif %}">&#2547;{{ "{:,.2f}".format(balance['due']) }}</strong></td>
-                            <td data-label="Backable"><strong class="{% if balance['backable'] > 0 %}balance-backable{% endif %}">&#2547;{{ "{:,.2f}".format(balance['backable']) }}</strong></td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% if payments %}
-            <div class="payment-history-heading"><strong>Payment history</strong><span>{{ payments|length }} {% if payments|length == 1 %}record{% else %}records{% endif %}</span></div>
-            <div class="table-responsive">
-                <table class="table app-table mobile-stack-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Date</th>
-                            <th scope="col">Traveller</th>
-                            <th scope="col">Recorded by</th>
-                            <th scope="col">Notes</th>
-                            <th scope="col">Amount</th>
-                            {% if is_super_admin %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for payment in payments %}
-                        <tr>
-                            <td data-label="Date">{{ payment['payment_date'] }}</td>
-                            <td data-label="Traveller"><strong>{{ payment['traveller_name'] }}</strong></td>
-                            <td data-label="Recorded by">{{ payment['added_by_name'] or 'Not recorded' }}</td>
-                            <td data-label="Notes" class="expense-notes">{{ payment['notes'] or 'No notes' }}</td>
-                            <td data-label="Amount"><strong>&#2547;{{ "{:,.2f}".format(payment['amount']) }}</strong></td>
-                            {% if is_super_admin %}
-                            <td data-label="Action" class="text-end no-print">
-                                <span class="row-actions">
-                                    <button class="icon-button small edit-tour-payment" type="button" data-bs-toggle="modal" data-bs-target="#editTourPaymentModal" data-action="{{ url_for('edit_tour_payment', tour_id=tour['id'], payment_id=payment['id']) }}" data-traveller="{{ payment['traveller_name']|e }}" data-amount="{{ payment['amount'] }}" data-date="{{ payment['payment_date'] }}" data-notes="{{ payment['notes']|e }}" aria-label="Edit payment for {{ payment['traveller_name'] }}">
-                                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z" stroke="currentColor" stroke-width="1.8"/></svg>
-                                    </button>
-                                    <form method="post" action="{{ url_for('delete_tour_payment', tour_id=tour['id'], payment_id=payment['id']) }}" onsubmit="return confirm('Delete this payment record? This action cannot be undone.')">
-                                        {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-                                        <button class="icon-button small danger" type="submit" aria-label="Delete payment for {{ payment['traveller_name'] }}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16m-10 4v5m4-5v5M9 7l1-3h4l1 3m3 0-1 13H7L6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                                    </form>
-                                </span>
-                            </td>
-                            {% endif %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% endif %}
-        </section>
-        <section class="content-surface" aria-labelledby="breakdownHeading">
-            <div class="surface-heading surface-heading-split">
-                <div><span class="section-kicker">Overview</span><h2 id="breakdownHeading">Cost breakdown</h2><p>See where the tour budget is being spent.</p></div>
-                <span class="total-chip">Total &#2547;{{ "{:,.2f}".format(costs['grand_total']) }}</span>
-            </div>
-            <div class="cost-list">
-                {% if costs['category_breakdown'] %}
-                {% for category in costs['category_breakdown'] %}
-                <div class="cost-row"><span class="cost-category"><i class="category-icon {{ category['style'] }}">{{ category['icon'] }}</i><span><strong>{{ category['label'] }}</strong><small>{{ category['description'] }}</small></span></span><strong>৳{{ "{:,.2f}".format(category['amount']) }}</strong></div>
-                {% endfor %}
-                {% else %}
-                <div class="breakdown-empty">Add an expense to see its category and amount here.</div>
-                {% endif %}
-            </div>
-        </section>
-
-        <section class="content-surface" aria-labelledby="expenseLogHeading">
-            <div class="surface-heading surface-heading-split">
-                <div><span class="section-kicker">History</span><h2 id="expenseLogHeading">Expense log</h2><p>{% if expenses %}Every cost recorded for this tour.{% else %}Your saved expenses will appear here.{% endif %}</p></div>
-                {% if expenses %}<span class="entry-count">{{ expenses|length }} {% if expenses|length == 1 %}entry{% else %}entries{% endif %}</span>{% endif %}
-            </div>
-            {% if expenses %}
-            <div class="table-responsive">
-                <table class="table app-table expense-table mobile-stack-table">
-                    <thead><tr><th scope="col">Date</th><th scope="col">Category</th><th scope="col">Added by</th><th scope="col">Notes</th><th scope="col">Amount</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
-                    <tbody>
-                        {% for expense in expenses %}
-                        <tr>
-                            <td data-label="Date">{{ expense['expense_date'] }}</td>
-                            <td data-label="Category"><strong class="expense-category-name"><span class="expense-category-dot category-{{ expense['category']|lower if expense['category']|lower in expense_categories else 'other' }}"></span>{{ expense['category'] }}</strong></td>
-                            <td data-label="Added by">
-                                {% if expense['added_by_name'] %}
-                                <span class="expense-author">
-                                    <span class="expense-author-avatar">{{ expense['added_by_name'][0]|upper }}</span>
-                                    <span><strong>{{ expense['added_by_name'] }}</strong><small>@{{ expense['added_by_username'] }}</small></span>
-                                </span>
-                                {% else %}
-                                <span class="expense-author-unknown">Not recorded</span>
-                                {% endif %}
-                            </td>
-                            <td data-label="Notes" class="expense-notes">{{ expense['notes'] or 'No notes' }}</td>
-                            <td data-label="Amount"><strong>৳{{ "{:,.2f}".format(expense['amount']) }}</strong></td>
-                            <td data-label="Action" class="text-end no-print">
-                                {% if can_manage_tour_expense(expense) %}
-                                <span class="row-actions">
-                                    <button class="icon-button small edit-tour-expense" type="button" data-bs-toggle="modal" data-bs-target="#editTourExpenseModal" data-action="{{ url_for('edit_expense', tour_id=tour['id'], expense_id=expense['id']) }}" data-category="{{ expense['category'] }}" data-amount="{{ expense['amount'] }}" data-date="{{ expense['expense_date'] }}" data-notes="{{ expense['notes'] }}" aria-label="Edit {{ expense['category'] }} expense">
-                                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5.5 4 4M4 20l4.2-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z" stroke="currentColor" stroke-width="1.8"/></svg>
-                                    </button>
-                                    <form method="post" action="{{ url_for('delete_expense', tour_id=tour['id'], expense_id=expense['id']) }}" onsubmit="return confirm('Delete this expense? This action cannot be undone.')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<button class="icon-button small danger" type="submit" aria-label="Delete expense"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16m-10 4v5m4-5v5M9 7l1-3h4l1 3m3 0-1 13H7L6 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
-                                </span>
-                                {% else %}
-                                <span class="expense-locked" title="Only the creator or an administrator can change this record">View only</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <div class="empty-state compact-empty">
-                <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 6v12M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/></svg></div>
-                <h3>No expenses yet</h3>
-                <p>Use the form beside this section to record your first cost.</p>
-            </div>
-            {% endif %}
-        </section>
-
-        {% if tour['notes'] %}
-        <section class="content-surface notes-section" aria-labelledby="tourNotesHeading">
-            <div class="surface-heading"><span class="section-kicker">Trip information</span><h2 id="tourNotesHeading">Notes</h2></div>
-            <div class="notes-box">{{ tour['notes'] }}</div>
-        </section>
+        <p><a href="{{ url_for('edit_tour', tour_id=tour['id']) }}">Set a budget</a> to see how much is left.</p>
         {% endif %}
     </div>
+    <dl class="figures">
+        {% if insights['budget_limit'] > 0 %}<div><dt>{{ 'Over budget' if over else 'Budget remaining' }}</dt><dd class="{{ 'is-bad' if over }}">{{ (insights['budget_remaining']|abs)|taka }}</dd></div>{% endif %}
+        <div><dt>Per person</dt><dd>{{ costs['per_person']|taka }}</dd></div>
+        <div><dt>Received</dt><dd>{{ payments_total|taka }}</dd></div>
+        <div><dt>Still to collect</dt><dd>{{ outstanding|taka }}</dd></div>
+    </dl>
+</section>
 
-    <aside class="expense-sidebar no-print">
-        <section class="form-surface add-expense-card" aria-labelledby="addExpenseHeading">
-            <div class="surface-heading">
-                <div class="surface-heading-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
-                <div><span class="section-kicker">New record</span><h2 id="addExpenseHeading">Add expense</h2><p>Record one cost at a time.</p></div>
-            </div>
-            <form method="post" action="{{ url_for('add_expense', tour_id=tour['id']) }}" id="expenseForm" class="stacked-form">
-                {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-                <div>
-                    <label class="form-label" for="expenseCategory">Category</label>
-                    <input type="text" class="form-control" id="expenseCategory" name="category" list="expenseCategorySuggestions" maxlength="60" placeholder="e.g. Transport, Food, Entry Fee" autocomplete="off" required aria-describedby="expenseCategoryHint">
-                    <datalist id="expenseCategorySuggestions">
-                        {% for category in expense_categories %}<option value="{{ category|title }}">{% endfor %}
-                    </datalist>
-                    <div class="field-hint" id="expenseCategoryHint">Type any category or choose a suggestion.</div>
-                </div>
-                <div>
-                    <label class="form-label" for="expenseAmount">Amount (৳)</label>
-                    <div class="money-input"><span>৳</span><input type="number" min="0.01" step="0.01" inputmode="decimal" class="form-control" name="amount" id="expenseAmount" required placeholder="0.00"></div>
-                </div>
-                <div>
-                    <label class="form-label" for="expenseDate">Date</label>
-                    <input type="date" class="form-control" id="expenseDate" name="expense_date" value="{{ today }}" required>
-                </div>
-                <div>
-                    <label class="form-label" for="expenseNotes">Notes <span class="optional-label">Optional</span></label>
-                    <textarea class="form-control" id="expenseNotes" name="notes" rows="3" maxlength="500" placeholder="e.g. Train ticket to Chattogram"></textarea>
-                </div>
-                <div class="live-preview" aria-live="polite">
-                    <span>After adding this expense</span>
-                    <div><small>New total</small><strong id="previewGrand">৳{{ "{:,.2f}".format(costs['grand_total']) }}</strong></div>
-                    <div><small>Per person</small><strong id="previewPerPerson">৳{{ "{:,.2f}".format(costs['per_person']) }}</strong></div>
-                </div>
-                <button class="btn btn-primary btn-icon w-100" type="submit">
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                    Add expense
-                </button>
-            </form>
-        </section>
+<div class="tour-tabs" role="tablist" aria-label="Tour sections">
+    <button role="tab" type="button" class="active" id="tab-overview" data-bs-toggle="tab" data-bs-target="#pane-overview" aria-controls="pane-overview" aria-selected="true">Overview</button>
+    <button role="tab" type="button" id="tab-expenses" data-bs-toggle="tab" data-bs-target="#pane-expenses" aria-controls="pane-expenses" aria-selected="false" tabindex="-1">Expenses{% if expenses %} <small>{{ expenses|length }}</small>{% endif %}</button>
+    <button role="tab" type="button" id="tab-settle" data-bs-toggle="tab" data-bs-target="#pane-settle" aria-controls="pane-settle" aria-selected="false" tabindex="-1">Settle up</button>
+    <button role="tab" type="button" id="tab-plan" data-bs-toggle="tab" data-bs-target="#pane-plan" aria-controls="pane-plan" aria-selected="false" tabindex="-1">Plan</button>
+</div>
 
-        {% if is_super_admin %}
-        <section class="danger-zone">
-            <div><strong>Delete this tour</strong><span>Removes the tour and every expense permanently.</span></div>
-            <form method="post" action="{{ url_for('delete_tour', tour_id=tour['id']) }}" onsubmit="return confirm('Delete this entire tour and all of its expenses? This action cannot be undone.')">
-                {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-                <button class="btn btn-danger-soft" type="submit">Delete tour</button>
-            </form>
+<div class="tab-content">
+<div class="tab-pane active" id="pane-overview" role="tabpanel" aria-labelledby="tab-overview">
+    <div class="split">
+        <section class="panel">
+            <h2>Where the money went</h2>
+            {% if costs['category_breakdown'] %}{{ category_bars(costs['category_breakdown']|sort(attribute='amount', reverse=true), costs['grand_total']) }}
+            {% else %}<p class="muted">Add an expense to see spending by category.</p>{% endif %}
         </section>
+        <div class="stack">
+            <section class="panel">
+                <h2>Day by day</h2>
+                {% if expenses %}{{ columns(daily_bars, 'Spending per day') }}
+                {% else %}<p class="muted">Each day's spending shows up here.</p>{% endif %}
+                {% if insights['daily_allowance'] %}<p class="note">The group can spend <strong>{{ insights['daily_allowance']|taka(0) }} a day</strong> for the {{ insights['days_left'] }} day{{ '' if insights['days_left'] == 1 else 's' }} {{ 'left' if insights['status'] == 'active' else 'of the trip' }} and stay within budget.</p>{% endif %}
+            </section>
+            <section class="panel">
+                <h2>Travellers</h2>
+                <ul class="people">{% for name in traveller_names %}<li><span class="avatar">{{ name[0]|upper }}</span>{{ name }}</li>{% else %}<li class="muted">No names recorded.</li>{% endfor %}</ul>
+            </section>
+            {% if tour['notes'] %}<section class="panel"><h2>Notes</h2><p class="prewrap">{{ tour['notes'] }}</p></section>{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="tab-pane" id="pane-expenses" role="tabpanel" aria-labelledby="tab-expenses">
+    <section class="panel">
+        <div class="panel-head">
+            <h2>Expenses</h2>
+            {% if expenses %}<div class="search-field">{{ icon('search') }}<label class="visually-hidden" for="expenseFilter">Filter expenses</label><input class="form-control" type="search" id="expenseFilter" data-filter-list="expenseList" placeholder="Filter by category, note, or person"></div>{% endif %}
+        </div>
+        {% if expenses %}
+        <div class="ledger" id="expenseList">
+            {% for group in expenses|groupby('expense_date')|reverse %}
+            <section data-filter-group>
+                <h3><span>{{ group.grouper|weekday }}, {{ group.grouper|nice_date }}</span><span>{{ group.list|sum(attribute='amount')|taka }}</span></h3>
+                <ul>
+                    {% for expense in group.list %}
+                    {% set details = EXPENSE_CATEGORY_DETAILS.get(expense['category']|lower) %}
+                    <li data-filter-text="{{ expense['category'] }} {{ expense['notes'] }} {{ expense['added_by_name'] or '' }}">
+                        <span class="category-mark">{{ icon(details['icon'] if details else 'tag') }}</span>
+                        <div class="ledger-text"><strong>{{ expense['category'] }}</strong><small>{% if expense['notes'] %}{{ expense['notes'] }} · {% endif %}{{ ('Added by ' ~ expense['added_by_name']) if expense['added_by_name'] else 'Author not recorded' }}</small></div>
+                        <strong class="ledger-amount">{{ expense['amount']|taka }}</strong>
+                        <span class="row-actions">
+                            {% if can_manage_tour_record(expense) %}
+                            {{ edit_button('#editExpenseModal', url_for('edit_expense', tour_id=tour['id'], expense_id=expense['id']), 'Edit ' ~ expense['category'] ~ ' expense', {'category': expense['category'], 'amount': expense['amount'], 'expense_date': expense['expense_date'], 'notes': expense['notes'] or ''}) }}
+                            {{ delete_button(url_for('delete_expense', tour_id=tour['id'], expense_id=expense['id']), 'Delete ' ~ expense['category'] ~ ' expense', 'Delete this expense? This cannot be undone.') }}
+                            {% endif %}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </section>
+            {% endfor %}
+            <p class="muted" data-filter-empty hidden>No expenses match that filter.</p>
+        </div>
+        {% else %}
+        <div class="empty"><h3>No expenses yet</h3><p>Add tickets, meals, rooms, and anything else the group pays for.</p><button class="btn btn-go" type="button" data-bs-toggle="modal" data-bs-target="#addExpenseModal">{{ icon('plus') }}Add expense</button></div>
         {% endif %}
-    </aside>
+    </section>
 </div>
 
-<div class="modal fade" id="recordPaymentModal" tabindex="-1" aria-labelledby="recordPaymentHeading" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content account-modal">
-        <div class="modal-header"><div><span class="section-kicker">Money received</span><h2 class="modal-title" id="recordPaymentHeading">Record traveller payment</h2><p>Select who paid and enter the amount received.</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <form method="post" action="{{ url_for('add_tour_payment', tour_id=tour['id']) }}">
-            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-            <div class="modal-body stacked-form">
-                <div>
-                    <label class="form-label" for="paymentTraveller">Traveller</label>
-                    <select class="form-select" id="paymentTraveller" name="traveller_name" required>
-                        <option value="" selected disabled>Choose a traveller</option>
-                        {% for traveller_name in traveller_names %}<option value="{{ traveller_name }}">{{ traveller_name }}</option>{% endfor %}
-                    </select>
-                </div>
-                <div><label class="form-label" for="paymentAmount">Amount received (&#2547;)</label><div class="money-input"><span>&#2547;</span><input class="form-control" id="paymentAmount" name="amount" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" placeholder="0.00" required></div></div>
-                <div><label class="form-label" for="paymentDate">Payment date</label><input class="form-control" id="paymentDate" name="payment_date" type="date" value="{{ today }}" required></div>
-                <div><label class="form-label" for="paymentNotes">Notes <span class="optional-label">Optional</span></label><textarea class="form-control" id="paymentNotes" name="notes" rows="3" maxlength="500" placeholder="e.g. Cash payment, first installment"></textarea></div>
-            </div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary-soft" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save payment</button></div>
-        </form>
-    </div></div>
+<div class="tab-pane" id="pane-settle" role="tabpanel" aria-labelledby="tab-settle">
+    <div class="split">
+        <section class="panel">
+            <h2>Who has paid what</h2>
+            <p class="muted">Everyone's share is {{ costs['per_person']|taka }}.</p>
+            {% if unmatched_payments %}<p class="note is-warn">{{ unmatched_payments|taka }} was paid by people no longer on this tour, so it is not counted below. Edit those payments or the traveller names to match them.</p>{% endif %}
+            <ul class="balances">
+                {% for balance in traveller_balances %}
+                <li>
+                    <div class="balance-who"><span class="avatar">{{ balance['name'][0]|upper }}</span><strong>{{ balance['name'] }}</strong>
+                        {% if balance['due'] > 0 %}<button type="button" class="btn btn-quiet btn-sm" data-bs-toggle="modal" data-bs-target="#recordPaymentModal" data-fill='{{ {"traveller_name": balance["name"], "amount": balance["due"]}|tojson }}'>Record payment</button>{% elif costs['grand_total'] > 0 %}<span class="settled">{{ icon('check') }}Paid up</span>{% endif %}</div>
+                    <dl>
+                        <div><dt>Paid</dt><dd>{{ balance['paid']|taka }}</dd></div>
+                        <div><dt>Due amount</dt><dd class="{% if balance['due'] > 0 %}balance-due{% endif %}">{{ balance['due']|taka }}</dd></div>
+                        <div><dt>Backable</dt><dd class="{% if balance['backable'] > 0 %}balance-backable{% endif %}">{{ balance['backable']|taka }}</dd></div>
+                    </dl>
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        <div class="stack">
+            <section class="panel">
+                <h2>How to settle up</h2>
+                {% if settlement %}
+                <ol class="transfers">
+                    {% for step in settlement %}<li><span><strong>{{ step['from'] }}</strong> pays <strong>{{ step['to'] }}</strong></span><b>{{ step['amount']|taka }}</b></li>{% endfor %}
+                </ol>
+                <p class="muted">The tour fund is the shared money your organiser holds.</p>
+                {% elif costs['grand_total'] > 0 %}<p class="settled">{{ icon('check') }}Everyone is settled.</p>
+                {% else %}<p class="muted">Add expenses first, then see who owes whom.</p>{% endif %}
+            </section>
+            <section class="panel">
+                <div class="panel-head"><h2>Payment history</h2><button class="btn btn-quiet btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#recordPaymentModal">{{ icon('plus') }}Record payment</button></div>
+                {% if payments %}
+                <ul class="rows">
+                    {% for payment in payments %}
+                    <li>
+                        <div class="ledger-text"><strong>{{ payment['traveller_name'] }}</strong><small>{{ payment['payment_date']|nice_date }}{% if payment['notes'] %} · {{ payment['notes'] }}{% endif %}{% if payment['added_by_name'] %} · Recorded by {{ payment['added_by_name'] }}{% endif %}</small></div>
+                        <strong class="ledger-amount">{{ payment['amount']|taka }}</strong>
+                        {% if is_super_admin %}<span class="row-actions">
+                            {{ edit_button('#editPaymentModal', url_for('edit_tour_payment', tour_id=tour['id'], payment_id=payment['id']), 'Edit payment from ' ~ payment['traveller_name'], {'traveller_name': payment['traveller_name'], 'amount': payment['amount'], 'payment_date': payment['payment_date'], 'notes': payment['notes'] or ''}) }}
+                            {{ delete_button(url_for('delete_tour_payment', tour_id=tour['id'], payment_id=payment['id']), 'Delete payment from ' ~ payment['traveller_name'], 'Delete this payment record? This cannot be undone.') }}
+                        </span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}<p class="muted">No payments recorded.</p>{% endif %}
+            </section>
+        </div>
+    </div>
 </div>
 
-{% if is_super_admin %}
-<div class="modal fade" id="editTourPaymentModal" tabindex="-1" aria-labelledby="editTourPaymentHeading" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content account-modal">
-        <div class="modal-header"><div><span class="section-kicker">Correct a payment</span><h2 class="modal-title" id="editTourPaymentHeading">Edit payment history</h2><p>Only super admins can change payment records.</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <form method="post" id="editTourPaymentForm">
-            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-            <div class="modal-body stacked-form">
-                <div>
-                    <label class="form-label" for="editPaymentTraveller">Traveller</label>
-                    <select class="form-select" id="editPaymentTraveller" name="traveller_name" required>
-                        <option value="" selected disabled>Choose a traveller</option>
-                        {% for traveller_name in traveller_names %}<option value="{{ traveller_name }}">{{ traveller_name }}</option>{% endfor %}
-                    </select>
-                </div>
-                <div><label class="form-label" for="editPaymentAmount">Amount received (&#2547;)</label><div class="money-input"><span>&#2547;</span><input class="form-control" id="editPaymentAmount" name="amount" type="number" min="0.01" max="1000000000" step="0.01" required></div></div>
-                <div><label class="form-label" for="editPaymentDate">Payment date</label><input class="form-control" id="editPaymentDate" name="payment_date" type="date" required></div>
-                <div><label class="form-label" for="editPaymentNotes">Notes <span class="optional-label">Optional</span></label><textarea class="form-control" id="editPaymentNotes" name="notes" rows="3" maxlength="500"></textarea></div>
-            </div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary-soft" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
-        </form>
-    </div></div>
+<div class="tab-pane" id="pane-plan" role="tabpanel" aria-labelledby="tab-plan">
+    <div class="split">
+        <section class="panel">
+            <div class="panel-head"><h2>Day plan</h2><button class="btn btn-quiet btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#planModal" data-action="{{ url_for('save_itinerary_item', tour_id=tour['id']) }}" data-fill='{{ {"title": "", "plan_date": tour["start_date"], "start_time": "", "notes": ""}|tojson }}'>{{ icon('plus') }}Add plan</button></div>
+            {% if itinerary %}
+            <ol class="itinerary">
+                {% for group in itinerary|groupby('plan_date') %}
+                <li><h3>{{ group.grouper|weekday }}, {{ group.grouper|nice_date }}</h3>
+                    <ul class="rows">
+                        {% for item in group.list %}
+                        <li><time>{{ item['start_time'] or 'Any time' }}</time><div class="ledger-text"><strong>{{ item['title'] }}</strong>{% if item['notes'] %}<small>{{ item['notes'] }}</small>{% endif %}</div>
+                            {% if can_manage_tour_record(item) %}<span class="row-actions">
+                                {{ edit_button('#planModal', url_for('save_itinerary_item', tour_id=tour['id'], item_id=item['id']), 'Edit ' ~ item['title'], {'title': item['title'], 'plan_date': item['plan_date'], 'start_time': item['start_time'], 'notes': item['notes']}) }}
+                                {{ delete_button(url_for('delete_plan_record', tour_id=tour['id'], item_id=item['id'], table='itinerary_items'), 'Delete ' ~ item['title'], 'Delete this plan?') }}
+                            </span>{% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </li>
+                {% endfor %}
+            </ol>
+            {% else %}<p class="muted">Add buses, check-ins, and activities so the whole group knows what is next.</p>{% endif %}
+        </section>
+        <section class="panel">
+            <div class="panel-head"><h2>Checklist</h2>{% if checklist %}<span class="muted" data-check-count>{{ checklist|selectattr('is_done')|list|length }} of {{ checklist|length }} done</span>{% endif %}</div>
+            <ul class="checklist">
+                {% for item in checklist %}
+                <li>
+                    <form method="post" action="{{ url_for('toggle_checklist_item', tour_id=tour['id'], item_id=item['id']) }}" data-check>{{ csrf() }}<button type="submit" role="checkbox" aria-checked="{{ 'true' if item['is_done'] else 'false' }}"><i>{{ icon('check') }}</i><span>{{ item['label'] }}</span></button></form>
+                    {% if can_manage_tour_record(item) %}{{ delete_button(url_for('delete_plan_record', tour_id=tour['id'], item_id=item['id'], table='checklist_items'), 'Delete ' ~ item['label'], 'Delete this checklist item?') }}{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            <form class="inline-add" method="post" action="{{ url_for('add_checklist_item', tour_id=tour['id']) }}">{{ csrf() }}<label class="visually-hidden" for="checkLabel">New checklist item</label><input class="form-control" id="checkLabel" name="label" maxlength="120" placeholder="e.g. Pack sunscreen" required><button class="btn btn-quiet" type="submit">Add</button></form>
+        </section>
+    </div>
 </div>
-{% endif %}
-
-<div class="modal fade" id="editTourExpenseModal" tabindex="-1" aria-labelledby="editTourExpenseHeading" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content account-modal">
-        <div class="modal-header"><div><span class="section-kicker">Correct a record</span><h2 class="modal-title" id="editTourExpenseHeading">Edit tour expense</h2><p>The tour total will be recalculated automatically.</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <form method="post" id="editTourExpenseForm">
-            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
-            <div class="modal-body stacked-form">
-                <div><label class="form-label" for="editTourExpenseCategory">Category</label><input class="form-control" id="editTourExpenseCategory" name="category" list="expenseCategorySuggestions" maxlength="60" required></div>
-                <div><label class="form-label" for="editTourExpenseAmount">Amount (&#2547;)</label><div class="money-input"><span>&#2547;</span><input class="form-control" id="editTourExpenseAmount" name="amount" type="number" min="0.01" max="1000000000" step="0.01" required></div></div>
-                <div><label class="form-label" for="editTourExpenseDate">Date</label><input class="form-control" id="editTourExpenseDate" name="expense_date" type="date" required></div>
-                <div><label class="form-label" for="editTourExpenseNotes">Notes <span class="optional-label">Optional</span></label><textarea class="form-control" id="editTourExpenseNotes" name="notes" rows="3" maxlength="500"></textarea></div>
-            </div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary-soft" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
-        </form>
-    </div></div>
 </div>
 {% endblock %}
-{% block scripts %}
-<script>
-const amountInput = document.getElementById('expenseAmount');
-const previewGrand = document.getElementById('previewGrand');
-const previewPerPerson = document.getElementById('previewPerPerson');
-const currentTotal = {{ costs['grand_total']|tojson }};
-const travelers = {{ tour['travelers']|tojson }};
-const money = (value) => '৳' + Number(value || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-function updatePreview() {
-    const extra = Math.max(Number(amountInput.value || 0), 0);
-    const nextTotal = currentTotal + extra;
-    previewGrand.textContent = money(nextTotal);
-    previewPerPerson.textContent = money(nextTotal / Math.max(travelers, 1));
-}
-amountInput.addEventListener('input', updatePreview);
-updatePreview();
-document.querySelectorAll('.edit-tour-expense').forEach((button) => {
-    button.addEventListener('click', () => {
-        const form = document.getElementById('editTourExpenseForm');
-        form.action = button.dataset.action;
-        form.querySelector('[name="category"]').value = button.dataset.category;
-        form.querySelector('[name="amount"]').value = button.dataset.amount;
-        form.querySelector('[name="expense_date"]').value = button.dataset.date;
-        form.querySelector('[name="notes"]').value = button.dataset.notes;
-    });
-});
 
-const editTourPaymentForm = document.getElementById('editTourPaymentForm');
-if (editTourPaymentForm) {
-    document.querySelectorAll('.edit-tour-payment').forEach((button) => {
-        button.addEventListener('click', () => {
-            editTourPaymentForm.action = button.dataset.action;
-            editTourPaymentForm.querySelector('[name="traveller_name"]').value = button.dataset.traveller;
-            editTourPaymentForm.querySelector('[name="amount"]').value = button.dataset.amount;
-            editTourPaymentForm.querySelector('[name="payment_date"]').value = button.dataset.date;
-            editTourPaymentForm.querySelector('[name="notes"]').value = button.dataset.notes;
-        });
-    });
-}
-</script>
+{% block sheets %}
+{% macro traveller_select(id) %}
+<div><label class="form-label" for="{{ id }}">Traveller</label><select class="form-select" id="{{ id }}" name="traveller_name" required><option value="" selected disabled>Choose a traveller</option>{% for name in traveller_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></div>
+{% endmacro %}
+{% call sheet('recordPaymentModal', 'Record payment', 'Money a traveller has put towards this tour.') %}
+<form method="post" action="{{ url_for('add_tour_payment', tour_id=tour['id']) }}">{{ csrf() }}
+    <div class="modal-body fields">{{ traveller_select('paymentTraveller') }}{{ money_field('paymentAmount', label='Amount received') }}
+        <div><label class="form-label" for="paymentDate">Date</label><input class="form-control" id="paymentDate" name="payment_date" type="date" value="{{ today_iso }}" required></div>
+        {{ notes_field('paymentNotes', 'e.g. First installment, cash') }}</div>
+    {{ sheet_actions('Save payment') }}
+</form>
+{% endcall %}
+{% if is_super_admin %}
+{% call sheet('editPaymentModal', 'Edit payment') %}
+<form method="post">{{ csrf() }}
+    <div class="modal-body fields">{{ traveller_select('editPaymentTraveller') }}{{ money_field('editPaymentAmount', label='Amount received') }}
+        <div><label class="form-label" for="editPaymentDate">Date</label><input class="form-control" id="editPaymentDate" name="payment_date" type="date" required></div>
+        {{ notes_field('editPaymentNotes') }}</div>
+    {{ sheet_actions('Save changes', can_delete=true) }}
+</form>
+{% endcall %}
+{% endif %}
+{% call sheet('editExpenseModal', 'Edit expense') %}
+<form method="post">{{ csrf() }}
+    <div class="modal-body fields">{{ money_field('editExpenseAmount') }}
+        <div><label class="form-label" for="editExpenseCategory">Category</label><input class="form-control" id="editExpenseCategory" name="category" maxlength="60" required></div>
+        <div><label class="form-label" for="editExpenseDate">Date</label><input class="form-control" id="editExpenseDate" name="expense_date" type="date" required></div>
+        {{ notes_field('editExpenseNotes') }}</div>
+    {{ sheet_actions('Save changes', can_delete=true) }}
+</form>
+{% endcall %}
+{% call sheet('planModal', 'Day plan') %}
+<form method="post" action="{{ url_for('save_itinerary_item', tour_id=tour['id']) }}">{{ csrf() }}
+    <div class="modal-body fields">
+        <div><label class="form-label" for="planTitle">What is happening</label><input class="form-control" id="planTitle" name="title" maxlength="120" placeholder="e.g. Night bus from Dhaka" required></div>
+        <div class="two-up"><div><label class="form-label" for="planDate">Day</label><input class="form-control" id="planDate" name="plan_date" type="date" min="{{ tour['start_date'] }}" max="{{ tour['end_date'] }}" value="{{ tour['start_date'] }}" required></div>
+        <div><label class="form-label" for="planTime">Time <span class="optional">Optional</span></label><input class="form-control" id="planTime" name="start_time" type="time"></div></div>
+        {{ notes_field('planNotes', 'Meeting point, booking number, address') }}</div>
+    {{ sheet_actions('Save plan', can_delete=true) }}
+</form>
+{% endcall %}
+{% call sheet('shareModal', 'Share summary', 'Send the totals and who owes what to your group.') %}
+<div class="modal-body"><label class="visually-hidden" for="shareText">Summary text</label><textarea class="form-control share-text" id="shareText" rows="12" readonly>{{ share_text }}</textarea></div>
+<div class="modal-footer"><button type="button" class="btn btn-quiet" data-copy="shareText">{{ icon('copy') }}<span>Copy text</span></button><a class="btn btn-go" href="https://wa.me/?text={{ share_text|urlencode }}" target="_blank" rel="noopener">Send on WhatsApp</a></div>
+{% endcall %}
 {% endblock %}

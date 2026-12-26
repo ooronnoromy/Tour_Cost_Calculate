@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f4f6f2">
     <title>{{ tour['title'] }} · A4 Tour Report</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}">
 </head>
 <body>
@@ -39,7 +36,7 @@
         <div>
             <span class="kicker">Complete tour record</span>
             <h1>{{ tour['title'] }}</h1>
-            <p>A complete A4 summary of the itinerary, budget health, category totals, and every recorded shared expense.</p>
+            <p>Budget, category totals, traveller balances, and every shared expense.</p>
         </div>
         <span class="status {{ insights['status'] }}">{{ insights['status_label'] }}</span>
     </section>
@@ -47,9 +44,9 @@
     <section class="meta-grid" aria-label="Tour information">
         <div class="meta-item"><span>Traveller names</span><strong>{{ get_traveller_names(tour)|join(', ') or 'Not recorded' }}</strong></div>
         <div class="meta-item"><span>Destination</span><strong>{{ tour['destination'] }}</strong></div>
-        <div class="meta-item"><span>Travel dates</span><strong>{{ tour['start_date'] }} – {{ tour['end_date'] }}</strong></div>
+        <div class="meta-item"><span>Travel dates</span><strong>{{ date_range(tour['start_date'], tour['end_date']) }}</strong></div>
         <div class="meta-item"><span>Duration</span><strong>{{ insights['duration_days'] }} day{% if insights['duration_days'] != 1 %}s{% endif %}</strong></div>
-        <div class="meta-item"><span>Travelers</span><strong>{{ tour['travelers'] }}</strong></div>
+        <div class="meta-item"><span>Travellers</span><strong>{{ tour['travelers'] }}</strong></div>
     </section>
 
     <section class="metrics-grid" aria-label="Tour totals">
@@ -75,6 +72,14 @@
     </section>
     {% endif %}
 
+    {% if traveller_balances and costs['grand_total'] > 0 %}
+    <div class="section-heading"><h2>Traveller balances</h2><span>&#2547;{{ "{:,.2f}".format(payments_total) }} received</span></div>
+    <table class="balance-table">
+        <thead><tr><th>Traveller</th><th class="amount">Share</th><th class="amount">Paid</th><th class="amount">Due</th><th class="amount">To get back</th></tr></thead>
+        <tbody>{% for row in traveller_balances %}<tr><td>{{ row['name'] }}</td><td class="amount">{{ row['share']|taka }}</td><td class="amount">{{ row['paid']|taka }}</td><td class="amount">{{ row['due']|taka }}</td><td class="amount">{{ row['backable']|taka }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+
     <div class="section-heading"><h2>Expense records</h2><span>{{ expenses|length }} {% if expenses|length == 1 %}entry{% else %}entries{% endif %}</span></div>
     <table>
         <colgroup><col style="width:16%"><col style="width:19%"><col style="width:19%"><col><col style="width:17%"></colgroup>
@@ -82,7 +87,7 @@
         <tbody>
         {% for expense in expenses %}
             <tr>
-                <td>{{ expense['expense_date'] }}</td>
+                <td>{{ expense['expense_date']|nice_date }}</td>
                 <td>{{ expense['category'] }}</td>
                 <td>{% if expense['added_by_name'] %}{{ expense['added_by_name'] }}{% if expense['added_by_username'] %}<br><small>@{{ expense['added_by_username'] }}</small>{% endif %}{% else %}Not recorded{% endif %}</td>
                 <td>{{ expense['notes'] or '—' }}</td>

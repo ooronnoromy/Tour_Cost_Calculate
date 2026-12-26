@@ -1,3 +1,6 @@
+import contextlib
+import io
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
@@ -363,6 +366,122 @@ class TourCostIntegrationTests(unittest.TestCase):
         self.assertEqual(print_css.status_code, 200)
         self.assertIn(b"size: A4 portrait", print_css.data)
         print_css.close()
+
+    def test_settlement_matches_debts_before_using_the_tour_fund(self):
+        def row(name, due=0, backable=0):
+            return {"name": name, "due": due, "backable": backable}
+
+        steps = tourcost.build_settlement(
+            [row("Ayesha", backable=300), row("Karim", backable=0.01), row("Nadia", due=100), row("Rafi", due=250.5)]
+        )
+        self.assertEqual(
+            [(step["from"], step["to"], step["amount"]) for step in steps],
+            [("Rafi", "Ayesha", 250.5), ("Nadia", "Ayesha", 49.5), ("Nadia", "Tour fund", 50.5)],
+        )
+        refund = tourcost.build_settlement([row("Ayesha", backable=20)])
+        self.assertEqual((refund[0]["from"], refund[0]["to"], refund[0]["amount"]), ("Tour fund", "Ayesha", 20))
+        self.assertEqual(tourcost.build_settlement([row("Ayesha")]), [])
+
+    def test_quick_add_saves_to_the_chosen_tour(self):
+        tour_id = self.create_tour()
+        expense = {"category": "Food", "amount": "450", "expense_date": "2026-09-02", "notes": ""}
+        saved = self.post("/expenses/quick-add", data={**expense, "tour_id": str(tour_id)})
+        self.assertTrue(saved.headers["Location"].endswith(f"/tour/{tour_id}#expenses"))
+        for bad_tour in ("", "9999"):
+            self.assertEqual(self.post("/expenses/quick-add", data={**expense, "tour_id": bad_tour}).status_code, 302)
+        with tourcost.get_db() as conn:
+            rows = conn.execute("SELECT tour_id, amount FROM expenses").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [(tour_id, 450.0)])
+
+    def test_plan_items_are_validated_and_protected(self):
+        tour_id = self.create_tour()
+        self.add_user("planner")
+        self.add_user("guest")
+        self.post("/logout")
+        self.login("planner", "password123")
+        item = {"title": "Tea garden walk", "plan_date": "2026-09-02", "start_time": "09:30", "notes": ""}
+        self.post(f"/tour/{tour_id}/plan/add", data=item)
+        for bad in ({"plan_date": "2026-10-01"}, {"start_time": "25:00"}, {"title": " "}):
+            self.post(f"/tour/{tour_id}/plan/add", data={**item, **bad})
+
+        def titles():
+            with tourcost.get_db() as conn:
+                return [row["title"] for row in conn.execute("SELECT title FROM itinerary_items")]
+
+        self.assertEqual(titles(), ["Tea garden walk"])
+        self.post("/logout")
+        self.login("guest", "password123")
+        self.post(f"/tour/{tour_id}/plan/1/edit", data={**item, "title": "Changed"})
+        self.post(f"/tour/{tour_id}/plan/1/delete")
+        self.assertEqual(titles(), ["Tea garden walk"])
+        self.post("/logout")
+        self.login("planner", "password123")
+        self.post(f"/tour/{tour_id}/plan/1/edit", data={**item, "title": "Lake walk"})
+        self.assertEqual(titles(), ["Lake walk"])
+        self.post(f"/tour/{tour_id}/plan/1/delete")
+        self.assertEqual(titles(), [])
+
+    def test_duplicate_copies_setup_but_not_money_or_plan(self):
+        tour_id = self.create_tour()
+        self.post(f"/tour/{tour_id}/expenses/add", data={
+            "category": "Hotel", "amount": "2400", "expense_date": "2026-09-02", "notes": ""})
+        self.post(f"/tour/{tour_id}/payments/add", data={
+            "traveller_name": "Nadia Islam", "amount": "100", "payment_date": "2026-09-01", "notes": ""})
+        self.post(f"/tour/{tour_id}/plan/add", data={"title": "Walk", "plan_date": "2026-09-02"})
+        self.post(f"/tour/{tour_id}/checklist/add", data={"label": "Book tickets"})
+        toggled = self.post(f"/tour/{tour_id}/checklist/1/toggle", headers={"Accept": "application/json"})
+        self.assertEqual(toggled.get_json(), {"is_done": True})
+
+        copy = self.post(f"/tour/{tour_id}/duplicate")
+        new_id = int(copy.headers["Location"].split("/")[-2])
+        with tourcost.get_db() as conn:
+            tour = conn.execute("SELECT * FROM tours WHERE id = ?", (new_id,)).fetchone()
+            self.assertEqual(tour["title"], "Copy of Summer break")
+            self.assertEqual(tour["traveller_name"], "Ayesha Rahman\nNadia Islam")
+            self.assertEqual(tour["total_cost"], 0)
+            for table in ("expenses", "tour_payments", "itinerary_items"):
+                count = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE tour_id = ?", (new_id,)).fetchone()[0]
+                self.assertEqual(count, 0, table)
+            checklist = conn.execute(
+                "SELECT label, is_done FROM checklist_items WHERE tour_id = ?", (new_id,)).fetchall()
+        self.assertEqual([tuple(row) for row in checklist], [("Book tickets", 0)])
+
+    def test_insights_page_works_empty_and_with_spending(self):
+        self.assertEqual(self.client.get("/insights").status_code, 200)
+        tour_id = self.create_tour()
+        self.post(f"/tour/{tour_id}/expenses/add", data={
+            "category": "Hotel", "amount": "2400", "expense_date": "2026-09-02", "notes": ""})
+        page = self.client.get("/insights")
+        self.assertIn(b"Summer break", page.data)
+        self.assertIn(b"2,400", page.data)
+
+    def test_account_password_change_needs_the_current_password(self):
+        self.add_user("nadia")
+        self.post("/logout")
+        self.login("nadia", "password123")
+        change = {"full_name": "Nadia Islam", "new_password": "newpassword1"}
+        wrong = self.post("/account", data={**change, "current_password": "nope"}, follow_redirects=True)
+        self.assertIn(b"Current password is incorrect", wrong.data)
+        self.post("/account", data={**change, "current_password": "password123"})
+        user = tourcost.get_user_by_username("nadia")
+        self.assertEqual(user["full_name"], "Nadia Islam")
+        self.assertEqual(user["role"], "user")
+        self.assertTrue(tourcost.check_password_hash(user["password_hash"], "newpassword1"))
+
+    def test_sample_data_loads_into_a_fresh_database(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(str(Path(tourcost.__file__).with_name("seed.py")))
+        with tourcost.get_db() as conn:
+            tour = conn.execute("SELECT id, total_cost FROM tours").fetchone()
+        self.assertEqual(tour["total_cost"], 40300)
+        self.assertEqual(self.client.get(f"/tour/{tour['id']}").status_code, 200)
+
+    def test_service_worker_covers_the_whole_site_and_skips_pages(self):
+        worker = self.client.get("/sw.js")
+        self.assertEqual(worker.status_code, 200)
+        self.assertIn("javascript", worker.content_type)
+        self.assertIn(b"offline.html", worker.data)
+        worker.close()
 
 
 if __name__ == "__main__":

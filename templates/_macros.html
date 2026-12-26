@@ -1,0 +1,91 @@
+{% macro icon(name) %}<svg class="ico" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{% endmacro %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{# Budget line. The fill is money spent; the notch is how much of the trip has passed. #}
+{% macro pace(insights) %}
+<div class="pace {% if insights['over_budget'] %}is-over{% elif insights['budget_percent'] >= 80 %}is-near{% endif %}">
+    <div class="pace-track" role="img" aria-label="{{ '{:.0f}'.format(insights['budget_percent']) }}% of budget spent{% if insights['status'] == 'active' %}, {{ '{:.0f}'.format(insights['time_percent']) }}% of trip days gone{% endif %}">
+        <span class="pace-fill" style="width: {{ insights['budget_progress'] }}%"></span>
+        {% if insights['status'] == 'active' %}<i class="pace-now" style="left: {{ insights['time_percent'] }}%"></i>{% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+{% macro status(insights) %}<span class="status status-{{ insights['status'] }}">{{ insights['timing_label'] }}</span>{% endmacro %}
+
+{% macro columns(bars, label) %}
+<div class="columns-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+    <ol class="columns {% if bars|length > 14 %}is-dense{% endif %}">
+        {% for bar in bars %}
+        <li data-tip="{{ bar['title'] }}: {{ bar['amount']|taka(0) }}">
+            <span class="visually-hidden">{{ bar['title'] }}: {{ bar['amount']|taka(0) }}</span>
+            <span class="column-plot" aria-hidden="true">
+                {% if bar['is_peak'] %}<b>{{ bar['amount']|taka(0) }}</b>{% endif %}
+                {% if bar['amount'] %}<i style="height: {{ [bar['percent'], 1]|max }}%"></i>{% endif %}
+            </span>
+            <span class="column-label" aria-hidden="true">{{ bar['label'] }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+</div>
+{% endmacro %}
+
+{% macro category_bars(rows, total) %}
+<ul class="category-bars">
+    {% for row in rows %}
+    {% set share = (row['amount'] / total * 100) if total else 0 %}
+    <li>
+        <span class="category-mark">{{ icon(row['icon']) }}</span>
+        <span class="category-name">{{ row['label'] }}</span>
+        <span class="category-amount">{{ row['amount']|taka }}</span>
+        <span class="category-track" aria-hidden="true"><i style="width: {{ share }}%"></i></span>
+        <span class="category-share">{{ '{:.0f}'.format(share) }}%</span>
+    </li>
+    {% endfor %}
+</ul>
+{% endmacro %}
+
+{# Dialog on desktop, bottom sheet on phones. Wrap a full <form> or body in the call block. #}
+{% macro sheet(id, title, text='') %}
+<div class="modal fade sheet" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}Title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header">
+            <div><h2 class="modal-title" id="{{ id }}Title">{{ title }}</h2>{% if text %}<p>{{ text }}</p>{% endif %}</div>
+            <button type="button" class="icon-btn" data-bs-dismiss="modal" aria-label="Close">{{ icon('close') }}</button>
+        </div>
+        {{ caller() }}
+    </div></div>
+</div>
+{% endmacro %}
+
+{% macro sheet_actions(label, can_delete=false) %}
+<div class="modal-footer">{% if can_delete %}<button type="button" class="btn btn-quiet sheet-delete only-narrow" data-sheet-delete>Delete</button>{% endif %}<button type="button" class="btn btn-quiet" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-go">{{ label }}</button></div>
+{% endmacro %}
+
+{% macro money_field(id, name='amount', label='Amount', value='') %}
+<div>
+    <label class="form-label" for="{{ id }}">{{ label }}</label>
+    <div class="money-input"><span aria-hidden="true">&#2547;</span><input class="form-control" id="{{ id }}" name="{{ name }}" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" placeholder="0.00" value="{{ value }}" required></div>
+</div>
+{% endmacro %}
+
+{% macro notes_field(id, placeholder='') %}
+<div><label class="form-label" for="{{ id }}">Notes <span class="optional">Optional</span></label><textarea class="form-control" id="{{ id }}" name="notes" rows="2" maxlength="500" placeholder="{{ placeholder }}"></textarea></div>
+{% endmacro %}
+
+{% macro password_field(id, name, autocomplete, placeholder='', required=true, minlength=8) %}
+<div class="password-field">
+    <input type="password" class="form-control" id="{{ id }}" name="{{ name }}" autocomplete="{{ autocomplete }}" placeholder="{{ placeholder }}"{% if minlength %} minlength="{{ minlength }}"{% endif %}{% if required %} required{% endif %}>
+    <button class="password-toggle" type="button" aria-label="Show password" aria-controls="{{ id }}" aria-pressed="false" data-password-toggle>{{ icon('eye') }}{{ icon('eye-off') }}</button>
+</div>
+{% endmacro %}
+
+{% macro delete_button(action, label, question) %}
+<form method="post" action="{{ action }}" data-confirm="{{ question }}">{{ csrf() }}<button class="icon-btn is-danger" type="submit" aria-label="{{ label }}">{{ icon('trash') }}</button></form>
+{% endmacro %}
+
+{# Opens `target` and fills its form fields by name from `values`. #}
+{% macro edit_button(target, action, label, values) %}
+<button class="icon-btn" type="button" data-bs-toggle="modal" data-bs-target="{{ target }}" data-action="{{ action }}" data-fill='{{ values|tojson }}' aria-label="{{ label }}">{{ icon('edit') }}</button>
+{% endmacro %}
