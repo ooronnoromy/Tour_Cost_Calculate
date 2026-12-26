@@ -8,7 +8,7 @@
     /* Theme */
     function syncTheme() {
         const dark = root.dataset.theme === 'dark';
-        $('meta[name="theme-color"]').content = dark ? '#071719' : '#eef3f2';
+        $('meta[name="theme-color"]').content = dark ? '#0a0f22' : '#f1f4fa';
         $$('[data-theme-label]').forEach((label) => { label.textContent = dark ? 'Light theme' : 'Dark theme'; });
     }
     $$('[data-theme-toggle]').forEach((button) => button.addEventListener('click', () => {
