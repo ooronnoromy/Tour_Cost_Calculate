@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#09132a">
+    <meta name="theme-color" content="#2a1336">
     <title>{{ tour['title'] }} · A4 Tour Report</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='print.css') }}">
 </head>
@@ -73,7 +73,7 @@
     {% endif %}
 
     {% if traveller_balances and costs['grand_total'] > 0 %}
-    <div class="section-heading"><h2>Traveller balances</h2><span>&#2547;{{ "{:,.2f}".format(payments_total) }} received</span></div>
+    <div class="section-heading"><h2>Traveller balances</h2><span>&#2547;{{ "{:,.2f}".format(contributed) }} paid in</span></div>
     <table class="balance-table">
         <thead><tr><th>Traveller</th><th class="amount">Share</th><th class="amount">Paid</th><th class="amount">Due</th><th class="amount">To get back</th></tr></thead>
         <tbody>{% for row in traveller_balances %}<tr><td>{{ row['name'] }}</td><td class="amount">{{ row['share']|taka }}</td><td class="amount">{{ row['paid']|taka }}</td><td class="amount">{{ row['due']|taka }}</td><td class="amount">{{ row['backable']|taka }}</td></tr>{% endfor %}</tbody>
@@ -90,7 +90,7 @@
                 <td>{{ expense['expense_date']|nice_date }}</td>
                 <td>{{ expense['category'] }}</td>
                 <td>{% if expense['added_by_name'] %}{{ expense['added_by_name'] }}{% if expense['added_by_username'] %}<br><small>@{{ expense['added_by_username'] }}</small>{% endif %}{% else %}Not recorded{% endif %}</td>
-                <td>{{ expense['notes'] or '—' }}</td>
+                <td>{% if expense['paid_by'] %}{{ expense['paid_by'] }} paid{% if expense['notes'] %}. {% endif %}{% endif %}{{ expense['notes'] or ('' if expense['paid_by'] else '—') }}</td>
                 <td class="amount">&#2547;{{ "{:,.2f}".format(expense['amount']) }}</td>
             </tr>
         {% else %}

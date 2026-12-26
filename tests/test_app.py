@@ -1,6 +1,7 @@
 import contextlib
 import io
 import runpy
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -482,6 +483,112 @@ class TourCostIntegrationTests(unittest.TestCase):
         self.assertIn("javascript", worker.content_type)
         self.assertIn(b"offline.html", worker.data)
         worker.close()
+
+
+    def add_expense(self, tour_id, **changes):
+        data = {"category": "Food", "amount": "1000", "expense_date": "2026-09-02", "notes": "", **changes}
+        return self.post(f"/tour/{tour_id}/expenses/add", data=data)
+
+    def expense_rows(self):
+        with tourcost.get_db() as conn:
+            return [tuple(row) for row in conn.execute("SELECT amount, paid_by FROM expenses ORDER BY id")]
+
+    def test_bill_paid_by_a_traveller_counts_towards_their_share(self):
+        tour_id = self.create_tour()
+        self.add_expense(tour_id, paid_by="Nadia Islam")
+        self.add_expense(tour_id, amount="500")
+        self.post(f"/tour/{tour_id}/payments/add", data={
+            "traveller_name": "Ayesha Rahman", "amount": "300", "payment_date": "2026-09-01", "notes": ""})
+        with tourcost.get_db() as conn:
+            tour = conn.execute("SELECT * FROM tours WHERE id = ?", (tour_id,)).fetchone()
+        payments, expenses = tourcost.get_tour_payments(tour_id), tourcost.get_tour_expenses(tour_id)
+        balances = {row["name"]: row for row in tourcost.calculate_traveller_balances(tour, payments, expenses, 750)}
+        self.assertEqual((balances["Nadia Islam"]["paid"], balances["Nadia Islam"]["backable"]), (1000, 250))
+        self.assertEqual((balances["Ayesha Rahman"]["paid"], balances["Ayesha Rahman"]["due"]), (300, 450))
+        money = tourcost.tour_money_flow(tour, payments, expenses)
+        self.assertEqual((money["received"], money["spent"], money["in_hand"]), (300, 500, -200))
+        self.assertEqual((money["direct"], money["contributed"], money["unmatched"]), (1000, 1300, 0))
+        # Paying every settlement step brings both the group and the fund to zero.
+        steps = tourcost.build_settlement(balances.values())
+        self.assertEqual([(s["from"], s["to"], s["amount"]) for s in steps],
+                         [("Ayesha Rahman", "Nadia Islam", 250), ("Ayesha Rahman", "Tour fund", 200)])
+
+        page = self.client.get(f"/tour/{tour_id}").get_data(as_text=True)
+        self.assertIn("Remind Ayesha Rahman on WhatsApp", page)
+        self.assertNotIn("Remind Nadia Islam on WhatsApp", page)
+        export = self.client.get(f"/tour/{tour_id}/expenses/export.csv").get_data(as_text=True)
+        self.assertIn("Food,1000.0,Nadia Islam", export)
+        self.assertIn("Food,500.0,Tour fund", export)
+
+    def test_payer_must_be_on_the_tour_but_old_payers_are_kept(self):
+        tour_id = self.create_tour()
+        self.add_expense(tour_id, paid_by="Stranger")
+        self.assertEqual(self.expense_rows(), [])
+        self.add_expense(tour_id, paid_by="Nadia Islam")
+        with tourcost.get_db() as conn:
+            conn.execute("UPDATE tours SET traveller_name = ? WHERE id = ?", ("Ayesha Rahman\nRafi", tour_id))
+        edit = {"category": "Food", "amount": "900", "expense_date": "2026-09-02", "notes": ""}
+        self.post(f"/tour/{tour_id}/expenses/1/edit", data={**edit, "paid_by": "Nadia Islam"})
+        self.assertEqual(self.expense_rows(), [(900, "Nadia Islam")])
+        # A form without the field leaves the payer alone; a blank one means the fund.
+        self.post(f"/tour/{tour_id}/expenses/1/edit", data=edit)
+        self.assertEqual(self.expense_rows(), [(900, "Nadia Islam")])
+        self.assertIn(b"no longer on this tour", self.client.get(f"/tour/{tour_id}").data)
+        self.post(f"/tour/{tour_id}/expenses/1/edit", data={**edit, "paid_by": ""})
+        self.assertEqual(self.expense_rows(), [(900, "")])
+
+    def test_calendar_export_is_valid_and_escaped(self):
+        tour_id = self.create_tour()
+        self.post(f"/tour/{tour_id}/plan/add", data={
+            "title": "Bus, then boat; " + "\u09ad\u09cd\u09b0\u09ae\u09a3 " * 12, "plan_date": "2026-09-04",
+            "start_time": "23:30", "notes": "Gate 2\r\nBring ID"})
+        self.post(f"/tour/{tour_id}/plan/add", data={"title": "Free day", "plan_date": "2026-09-02"})
+        response = self.client.get(f"/tour/{tour_id}/plan.ics")
+        self.assertEqual(response.mimetype, "text/calendar")
+        self.assertTrue(all(len(line) <= 75 for line in response.data.split(b"\r\n")))
+        text = response.get_data(as_text=True).replace("\r\n ", "")
+        self.assertNotIn("\n", text.replace("\r\n", ""))
+        self.assertEqual(text.count("BEGIN:VEVENT"), 3)
+        self.assertIn("SUMMARY:Bus\\, then boat\\; ", text)
+        self.assertIn("DESCRIPTION:Gate 2\\nBring ID", text)
+        self.assertIn("DTSTART:20260904T233000\r\nDTEND:20260905T003000", text)
+        self.assertIn("DTSTART;VALUE=DATE:20260901\r\nDTEND;VALUE=DATE:20260905", text)
+
+    def test_monthly_limit_is_personal_and_validated(self):
+        self.add_user("nadia")
+        self.post("/personal-expenses/limit", data={"monthly_limit": "8000"})
+        self.post("/personal-expenses/limit", data={"monthly_limit": "-5"})
+        self.post("/personal-expenses/limit", data={"monthly_limit": "abc"})
+        self.assertEqual(tourcost.get_user_by_username("superadmin")["monthly_limit"], 8000)
+        self.assertEqual(tourcost.get_user_by_username("nadia")["monthly_limit"], 0)
+        self.assertIn(b"limit this month", self.client.get("/personal-expenses").data)
+        over = tourcost.personal_month_pace(900, 800)
+        self.assertEqual((over["over_budget"], over["per_day"], over["budget_progress"]), (True, 0, 100))
+        self.post("/personal-expenses/limit", data={"monthly_limit": ""})
+        self.assertIn(b"Set limit", self.client.get("/personal-expenses").data)
+
+    def test_backup_is_complete_and_for_super_admin_only(self):
+        self.create_tour()
+        backup = self.client.get("/backup.db")
+        copy = Path(self.temp_dir.name) / "backup.db"
+        copy.write_bytes(backup.data)
+        conn = sqlite3.connect(copy)
+        self.assertEqual(conn.execute("SELECT title FROM tours").fetchone()[0], "Summer break")
+        conn.close()
+        self.add_user("manager", "admin")
+        self.post("/logout")
+        self.login("manager", "password123")
+        self.assertEqual(self.client.get("/backup.db").status_code, 302)
+
+    def test_older_database_gains_the_new_columns(self):
+        tour_id = self.create_tour()
+        self.add_expense(tour_id)
+        with tourcost.get_db() as conn:
+            conn.execute("ALTER TABLE expenses DROP COLUMN paid_by")
+            conn.execute("ALTER TABLE users DROP COLUMN monthly_limit")
+        tourcost.init_db()
+        self.assertEqual(self.expense_rows(), [(1000, "")])
+        self.assertEqual(self.client.get(f"/tour/{tour_id}").status_code, 200)
 
 
 if __name__ == "__main__":

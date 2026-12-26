@@ -8,7 +8,7 @@
     /* Theme */
     function syncTheme() {
         const dark = root.dataset.theme === 'dark';
-        $('meta[name="theme-color"]').content = dark ? '#09132a' : '#f3f6f7';
+        $('meta[name="theme-color"]').content = dark ? '#170c1e' : '#f7f5f9';
         $$('[data-theme-label]').forEach((label) => { label.textContent = dark ? 'Light theme' : 'Dark theme'; });
     }
     $$('[data-theme-toggle]').forEach((button) => button.addEventListener('click', () => {
@@ -104,6 +104,8 @@
             Object.entries(JSON.parse(opener.dataset.fill)).forEach(([name, value]) => {
                 const field = form.elements[name];
                 if (!field) return;
+                // Someone who has left the tour can still be the payer of an old expense.
+                if (name === 'paid_by' && value && !Array.from(field.options).some((option) => option.value === value)) field.add(new Option(value, value));
                 field.value = value;
                 field.dispatchEvent(new Event('sync'));
             });
@@ -112,6 +114,47 @@
             const first = $('.amount-hero input', modal);
             if (first && !first.value) first.focus();
         });
+    });
+
+    /* The quick-add sheet lists the travellers of whichever tour is chosen. */
+    const quickTour = $('#quickTour');
+    quickTour && quickTour.addEventListener('change', () => {
+        const names = JSON.parse(quickTour.selectedOptions[0].dataset.names);
+        $('#expensePaidBy').replaceChildren(new Option('Tour fund', ''), ...names.map((name) => new Option(name, name)));
+    });
+
+    /* Foreign prices: the last rate for each currency is remembered on this device. */
+    $$('[data-convert]').forEach((box) => {
+        const amount = document.getElementById(box.dataset.convert);
+        const notes = document.getElementById(box.dataset.convertNotes);
+        const code = $('[data-code]', box);
+        const foreign = $('[data-foreign]', box);
+        const rate = $('[data-rate]', box);
+        const key = () => 'tourcost-rate-' + code.value;
+        let written = '';
+        const loadRate = () => {
+            $('[data-code-label]', box).textContent = code.value;
+            try { rate.value = localStorage.getItem(key()) || ''; } catch (error) { rate.value = ''; }
+        };
+        const convert = () => {
+            const price = Number(foreign.value);
+            const each = Number(rate.value);
+            if (!(price > 0 && each > 0)) return;
+            amount.value = (price * each).toFixed(2);
+            amount.dispatchEvent(new Event('input'));
+            // Keep the original price in the notes, without touching anything the user typed.
+            const line = `${code.value} ${foreign.value} at ${rate.value}`;
+            if (written && notes.value.includes(written)) notes.value = notes.value.replace(written, line);
+            else notes.value = [notes.value.trim(), line].filter(Boolean).join(' · ');
+            written = line;
+        };
+        code.addEventListener('change', () => { loadRate(); convert(); });
+        foreign.addEventListener('input', convert);
+        rate.addEventListener('input', () => {
+            try { localStorage.setItem(key(), rate.value); } catch (error) { /* storage blocked */ }
+            convert();
+        });
+        loadRate();
     });
 
     const preview = $('[data-preview]');

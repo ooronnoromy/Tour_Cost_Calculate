@@ -6,6 +6,7 @@ from flask import (
 )
 from markupsafe import Markup
 import sqlite3
+import calendar
 import csv
 import io
 import math
@@ -13,7 +14,7 @@ import os
 import secrets
 import hmac
 from pathlib import Path
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from urllib.parse import urlsplit
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -196,6 +197,12 @@ def init_db():
         expense_columns = {row[1] for row in conn.execute("PRAGMA table_info(expenses)").fetchall()}
         if "created_by_id" not in expense_columns:
             conn.execute("ALTER TABLE expenses ADD COLUMN created_by_id INTEGER")
+        if "paid_by" not in expense_columns:
+            # Blank means the shared tour fund paid.
+            conn.execute("ALTER TABLE expenses ADD COLUMN paid_by TEXT NOT NULL DEFAULT ''")
+        user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "monthly_limit" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN monthly_limit REAL NOT NULL DEFAULT 0")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS personal_expenses (
@@ -358,6 +365,20 @@ def expense_form_to_data(form):
         "expense_date": form.get("expense_date", "").strip(),
         "notes": form.get("notes", "").strip(),
     }
+
+
+def tour_expense_form_to_data(form):
+    data = expense_form_to_data(form)
+    data["paid_by"] = " ".join(form.get("paid_by", "").split())
+    return data
+
+
+def validate_tour_expense(data, tour, current_paid_by=""):
+    errors = validate_expense(data)
+    # A traveller who has since left the tour may stay on their old expense.
+    if data["paid_by"] and data["paid_by"] not in (*get_traveller_names(tour), current_paid_by):
+        errors.append("Choose who paid from this tour's travellers.")
+    return errors
 
 
 def personal_expense_form_to_data(form):
@@ -536,8 +557,13 @@ def get_tour_payments(tour_id):
         ).fetchall()
 
 
-def calculate_traveller_balances(tour, payments, per_person_cost):
+def calculate_traveller_balances(tour, payments, expenses, per_person_cost):
+    """What each traveller has put in: money given to the fund plus bills they paid themselves."""
     paid_by_traveller = {}
+    for expense in expenses:
+        name = expense["paid_by"]
+        if name:
+            paid_by_traveller[name] = paid_by_traveller.get(name, 0.0) + float(expense["amount"])
     for payment in payments:
         name = payment["traveller_name"]
         paid_by_traveller[name] = paid_by_traveller.get(name, 0.0) + float(payment["amount"])
@@ -556,6 +582,79 @@ def calculate_traveller_balances(tour, payments, per_person_cost):
             }
         )
     return balances
+
+
+def tour_money_flow(tour, payments, expenses):
+    """Split tour money into the shared fund and bills travellers paid directly."""
+    names = get_traveller_names(tour)
+    received = sum(float(payment["amount"]) for payment in payments)
+    direct = sum(float(expense["amount"]) for expense in expenses if expense["paid_by"])
+    spent = sum(float(expense["amount"]) for expense in expenses if not expense["paid_by"])
+    unmatched = sum(float(row["amount"]) for row in payments if row["traveller_name"] not in names)
+    unmatched += sum(float(row["amount"]) for row in expenses if row["paid_by"] and row["paid_by"] not in names)
+    return {
+        "received": received,
+        "direct": direct,
+        "contributed": received + direct,
+        "spent": spent,
+        "in_hand": round(received - spent, 2),
+        "unmatched": unmatched,
+    }
+
+
+def due_reminder(tour, balance):
+    """Friendly message an organiser can send to one traveller."""
+    return (
+        f"Hi {balance['name']}, your share of {tour['title']} is ৳{balance['share']:,.2f}. "
+        f"You have paid ৳{balance['paid']:,.2f}, so ৳{balance['due']:,.2f} is still due. Thank you!"
+    )
+
+
+def calendar_text(value):
+    """Escape a value for an iCalendar text property."""
+    value = str(value or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    return value.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+
+
+def fold_calendar_line(line):
+    """iCalendar lines may hold 75 bytes; longer ones continue after a space."""
+    parts, current, size = [], "", 0
+    for char in line:
+        width = len(char.encode("utf-8"))
+        if size + width > 74:
+            parts.append(current)
+            current, size = "", 0
+        current += char
+        size += width
+    return "\r\n ".join([*parts, current])
+
+
+def build_calendar(tour, itinerary):
+    """The trip as an all-day event, plus one event for every planned item."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    day = lambda value, offset=0: (date.fromisoformat(value) + timedelta(days=offset)).strftime("%Y%m%d")
+
+    def event(uid, title, notes, times):
+        return [
+            "BEGIN:VEVENT", f"UID:{uid}@tourcost", f"DTSTAMP:{stamp}", *times,
+            f"SUMMARY:{calendar_text(title)}", f"LOCATION:{calendar_text(tour['destination'])}",
+            *([f"DESCRIPTION:{calendar_text(notes)}"] if notes else []), "END:VEVENT",
+        ]
+
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TourCost Pro//Trip plan//EN", "CALSCALE:GREGORIAN"]
+    lines += event(f"tour-{tour['id']}", tour["title"], tour["notes"], [
+        f"DTSTART;VALUE=DATE:{day(tour['start_date'])}", f"DTEND;VALUE=DATE:{day(tour['end_date'], 1)}",
+    ])
+    for item in itinerary:
+        if item["start_time"]:
+            # No time zone: a 9:00 bus stays at 9:00 wherever the phone is.
+            start = datetime.fromisoformat(f"{item['plan_date']}T{item['start_time']}")
+            times = [f"DTSTART:{start:%Y%m%dT%H%M%S}", f"DTEND:{start + timedelta(hours=1):%Y%m%dT%H%M%S}"]
+        else:
+            times = [f"DTSTART;VALUE=DATE:{day(item['plan_date'])}", f"DTEND;VALUE=DATE:{day(item['plan_date'], 1)}"]
+        lines += event(f"plan-{item['id']}", item["title"], item["notes"], times)
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(fold_calendar_line(line) for line in lines) + "\r\n"
 
 
 def build_settlement(balances):
@@ -622,7 +721,7 @@ def daily_spending(tour, expenses):
     return bars
 
 
-def share_summary(tour, costs, insights, payments_total, balances):
+def share_summary(tour, costs, insights, contributed, balances):
     """Plain-text trip summary that travellers can paste into a group chat."""
     lines = [
         tour["title"],
@@ -630,7 +729,7 @@ def share_summary(tour, costs, insights, payments_total, balances):
         "",
         f"Total spent: ৳{costs['grand_total']:,.2f}",
         f"Per person: ৳{costs['per_person']:,.2f} ({tour['travelers']} travellers)",
-        f"Money received: ৳{payments_total:,.2f}",
+        f"Paid by travellers: ৳{contributed:,.2f}",
     ]
     if insights["budget_limit"] > 0:
         lines.append(f"Budget: ৳{insights['budget_limit']:,.2f} ({insights['budget_percent']:.0f}% used)")
@@ -953,7 +1052,7 @@ def quick_add_tours():
     with get_db() as conn:
         return conn.execute(
             """
-            SELECT id, title FROM tours
+            SELECT id, title, traveller_name FROM tours
             ORDER BY CASE WHEN start_date <= ? AND end_date >= ? THEN 0
                           WHEN start_date > ? THEN 1 ELSE 2 END, id DESC
             """,
@@ -963,7 +1062,9 @@ def quick_add_tours():
 
 def tour_outstanding(tour, costs):
     """Money travellers still owe towards their share of a tour."""
-    balances = calculate_traveller_balances(tour, get_tour_payments(tour["id"]), costs["per_person"])
+    balances = calculate_traveller_balances(
+        tour, get_tour_payments(tour["id"]), get_tour_expenses(tour["id"]), costs["per_person"]
+    )
     return sum(row["due"] for row in balances)
 
 
@@ -1258,8 +1359,43 @@ def personal_expenses():
         filtered_total=filtered_total,
         all_time_total=float(all_time_total or 0),
         month_total=float(month_total or 0),
+        month_pace=personal_month_pace(float(month_total or 0), float(g.current_user["monthly_limit"] or 0)),
         category_breakdown=category_breakdown,
     )
+
+
+def personal_month_pace(spent, limit):
+    """This month's private spending against the user's own limit."""
+    if limit <= 0:
+        return None
+    today = date.today()
+    days = calendar.monthrange(today.year, today.month)[1]
+    days_left = days - today.day + 1
+    percent = spent / limit * 100
+    return {
+        "limit": limit, "left": limit - spent, "days_left": days_left,
+        "per_day": max(limit - spent, 0) / days_left,
+        "budget_percent": percent, "budget_progress": min(percent, 100),
+        "over_budget": spent > limit, "status": "active", "time_percent": today.day / days * 100,
+    }
+
+
+@app.route("/personal-expenses/limit", methods=["POST"])
+@login_required
+def set_monthly_limit():
+    raw = request.form.get("monthly_limit", "").strip()
+    # safe_float turns bad input into 0, which here would silently remove the limit.
+    try:
+        limit = float(raw or 0)
+    except ValueError:
+        limit = -1
+    if not 0 <= limit <= 1_000_000_000:
+        flash("Enter a monthly limit between 0 and 1,000,000,000.", "danger")
+    else:
+        with get_db() as conn:
+            conn.execute("UPDATE users SET monthly_limit = ? WHERE id = ?", (limit, g.current_user["id"]))
+        flash("Monthly limit saved." if limit else "Monthly limit removed.", "success")
+    return redirect(url_for("personal_expenses"))
 
 
 @app.route("/personal-expenses/<int:expense_id>/edit", methods=["POST"])
@@ -1379,8 +1515,8 @@ def view_tour(tour_id):
     expenses = get_tour_expenses(tour_id)
     payments = get_tour_payments(tour_id)
     traveller_names = get_traveller_names(tour)
-    payments_total = sum(float(payment["amount"]) for payment in payments)
-    balances = calculate_traveller_balances(tour, payments, costs["per_person"])
+    money = tour_money_flow(tour, payments, expenses)
+    balances = calculate_traveller_balances(tour, payments, expenses, costs["per_person"])
     with get_db() as conn:
         itinerary = conn.execute(
             "SELECT * FROM itinerary_items WHERE tour_id = ? ORDER BY plan_date, start_time = '', start_time, id",
@@ -1393,12 +1529,10 @@ def view_tour(tour_id):
         "tour_detail.html",
         settlement=build_settlement(balances),
         outstanding=sum(row["due"] for row in balances),
-        unmatched_payments=sum(
-            float(payment["amount"]) for payment in payments
-            if payment["traveller_name"] not in traveller_names
-        ),
+        money=money,
+        reminders={row["name"]: due_reminder(tour, row) for row in balances if row["due"] >= 1},
         daily_bars=daily_spending(tour, expenses),
-        share_text=share_summary(tour, costs, insights, payments_total, balances),
+        share_text=share_summary(tour, costs, insights, money["contributed"], balances),
         itinerary=itinerary,
         checklist=checklist,
         tour=tour,
@@ -1406,7 +1540,6 @@ def view_tour(tour_id):
         insights=insights,
         expenses=expenses,
         payments=payments,
-        payments_total=payments_total,
         traveller_names=traveller_names,
         traveller_balances=balances,
     )
@@ -1432,8 +1565,8 @@ def print_tour(tour_id):
         insights=insights,
         expenses=expenses,
         payments=payments,
-        payments_total=sum(float(payment["amount"]) for payment in payments),
-        traveller_balances=calculate_traveller_balances(tour, payments, costs["per_person"]),
+        contributed=tour_money_flow(tour, payments, expenses)["contributed"],
+        traveller_balances=calculate_traveller_balances(tour, payments, expenses, costs["per_person"]),
         generated_at=datetime.now(),
     )
 
@@ -1571,13 +1704,13 @@ def delete_tour_payment(tour_id, payment_id):
 @login_required
 def add_expense(tour_id):
     with get_db() as conn:
-        tour = conn.execute("SELECT id FROM tours WHERE id = ?", (tour_id,)).fetchone()
+        tour = conn.execute("SELECT * FROM tours WHERE id = ?", (tour_id,)).fetchone()
         if not tour:
             flash("Tour not found.", "danger")
             return redirect(url_for("dashboard"))
 
-        data = expense_form_to_data(request.form)
-        errors = validate_expense(data)
+        data = tour_expense_form_to_data(request.form)
+        errors = validate_tour_expense(data, tour)
         if errors:
             for error in errors:
                 flash(error, "danger")
@@ -1586,10 +1719,10 @@ def add_expense(tour_id):
         now = datetime.now().isoformat(timespec="seconds")
         conn.execute(
             """
-            INSERT INTO expenses (tour_id, created_by_id, category, amount, expense_date, notes, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO expenses (tour_id, created_by_id, category, amount, expense_date, paid_by, notes, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (tour_id, g.current_user["id"], data["category"], data["amount"], data["expense_date"], data["notes"], now, now),
+            (tour_id, g.current_user["id"], data["category"], data["amount"], data["expense_date"], data["paid_by"], data["notes"], now, now),
         )
         sync_tour_total(conn, tour_id)
 
@@ -1640,19 +1773,22 @@ def edit_expense(tour_id, expense_id):
         if not can_manage_tour_record(expense):
             flash("You can only manage expenses you added.", "danger")
             return redirect(url_for("view_tour", tour_id=tour_id, _anchor="expenses"))
-        data = expense_form_to_data(request.form)
-        errors = validate_expense(data)
+        tour = conn.execute("SELECT * FROM tours WHERE id = ?", (tour_id,)).fetchone()
+        data = tour_expense_form_to_data(request.form)
+        if "paid_by" not in request.form:
+            data["paid_by"] = expense["paid_by"]
+        errors = validate_tour_expense(data, tour, expense["paid_by"])
         if errors:
             for error in errors:
                 flash(error, "danger")
         else:
             conn.execute(
                 """
-                UPDATE expenses SET category = ?, amount = ?, expense_date = ?, notes = ?, updated_at = ?
+                UPDATE expenses SET category = ?, amount = ?, expense_date = ?, paid_by = ?, notes = ?, updated_at = ?
                 WHERE id = ? AND tour_id = ?
                 """,
                 (
-                    data["category"], data["amount"], data["expense_date"], data["notes"],
+                    data["category"], data["amount"], data["expense_date"], data["paid_by"], data["notes"],
                     datetime.now().isoformat(timespec="seconds"), expense_id, tour_id,
                 ),
             )
@@ -1672,6 +1808,7 @@ def export_tour_expenses(tour_id):
         rows = conn.execute(
             """
             SELECT expenses.expense_date, expenses.category, expenses.amount,
+                   COALESCE(NULLIF(expenses.paid_by, ''), 'Tour fund') AS paid_by,
                    COALESCE(users.full_name, '') AS added_by, expenses.notes
             FROM expenses
             LEFT JOIN users ON users.id = expenses.created_by_id
@@ -1683,7 +1820,7 @@ def export_tour_expenses(tour_id):
 
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(("Date", "Category", "Amount (BDT)", "Added by", "Notes"))
+    writer.writerow(("Date", "Category", "Amount (BDT)", "Paid by", "Added by", "Notes"))
     writer.writerows(tuple(row) for row in rows)
     safe_title = "".join(char if char.isalnum() else "-" for char in tour["title"]).strip("-").lower()
     filename = f"{safe_title or 'tour'}-expenses-{date.today().isoformat()}.csv"
@@ -1802,6 +1939,24 @@ def delete_plan_record(tour_id, item_id, table):
             conn.execute(f"DELETE FROM {table} WHERE id = ?", (item_id,))
             flash("Item deleted.", "success")
     return plan_redirect(tour_id)
+
+
+@app.route("/tour/<int:tour_id>/plan.ics")
+@login_required
+def export_calendar(tour_id):
+    with get_db() as conn:
+        tour = conn.execute("SELECT * FROM tours WHERE id = ?", (tour_id,)).fetchone()
+        itinerary = conn.execute(
+            "SELECT * FROM itinerary_items WHERE tour_id = ? ORDER BY plan_date, start_time, id", (tour_id,)
+        ).fetchall()
+    if not tour:
+        flash("Tour not found.", "danger")
+        return redirect(url_for("dashboard"))
+    return Response(
+        build_calendar(tour, itinerary),
+        mimetype="text/calendar",
+        headers={"Content-Disposition": f'attachment; filename="tour-{tour_id}-plan.ics"'},
+    )
 
 
 @app.route("/tour/<int:tour_id>/checklist/add", methods=["POST"])
@@ -1931,6 +2086,23 @@ def account():
             flash("Account and password updated." if new_password else "Account updated.", "success")
         return redirect(url_for("account"))
     return render_template("account.html")
+
+
+@app.route("/backup.db")
+@login_required
+@super_admin_required
+def download_backup():
+    """A consistent copy of the whole database, safe to take while the app runs."""
+    with get_db() as conn:
+        data = conn.serialize()
+    return Response(
+        data,
+        mimetype="application/vnd.sqlite3",
+        headers={
+            "Content-Disposition": f'attachment; filename="tourcost-backup-{date.today().isoformat()}.db"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.route("/sw.js")

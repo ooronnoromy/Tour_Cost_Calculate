@@ -7,6 +7,7 @@
 <div class="page-head"><div class="identity"><span class="avatar is-large">{{ current_user['full_name'][0]|upper }}</span><div><h1>{{ current_user['full_name'] }}</h1><p>@{{ current_user['username'] }}, {{ current_user['role'].replace('_', ' ') }}</p></div></div></div>
 <ul class="menu-list">
     {% if can_manage_users %}<li><a href="{{ url_for('manage_users') }}">{{ icon('users') }}<span>Manage users</span>{{ icon('next') }}</a></li>{% endif %}
+    {% if is_super_admin %}<li><a href="{{ url_for('download_backup') }}">{{ icon('download') }}<span>Download a backup</span></a></li>{% endif %}
     <li><button type="button" data-theme-toggle>{{ icon('sun') }}{{ icon('moon') }}<span data-theme-label>Dark theme</span></button></li>
     <li><form method="post" action="{{ url_for('logout') }}">{{ csrf() }}<button type="submit">{{ icon('logout') }}<span>Sign out</span></button></form></li>
 </ul>

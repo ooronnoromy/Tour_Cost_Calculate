@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from '_macros.html' import icon, csrf, sheet, sheet_actions, money_field, notes_field, delete_button, edit_button with context %}
+{% from '_macros.html' import icon, csrf, sheet, sheet_actions, money_field, notes_field, delete_button, edit_button, pace with context %}
 {% block title %}Personal expenses · TourCost Pro{% endblock %}
 {% block bar_title %}Personal{% endblock %}
 {% block content %}
@@ -17,6 +17,16 @@
     {% if filtered %}<div><dt>Matching filters</dt><dd>{{ filtered_total|taka }}</dd></div>{% endif %}
     <div><dt>All time</dt><dd>{{ all_time_total|taka }}</dd></div>
 </dl>
+
+<section class="limit">
+    {% if month_pace %}
+    <div class="limit-line"><strong>{{ ((month_pace['left']|abs)|taka(0)) }} {{ 'over' if month_pace['over_budget'] else 'left' }}</strong><span>of your {{ month_pace['limit']|taka(0) }} limit this month</span><button type="button" class="btn btn-quiet btn-sm" data-bs-toggle="modal" data-bs-target="#limitModal">Change</button></div>
+    {{ pace(month_pace, 'the month') }}
+    {% if not month_pace['over_budget'] %}<p class="muted">{{ month_pace['per_day']|taka(0) }} a day for the {{ month_pace['days_left'] }} day{{ '' if month_pace['days_left'] == 1 else 's' }} left.</p>{% endif %}
+    {% else %}
+    <div class="limit-line"><span>Set a monthly limit to see how much you can still spend.</span><button type="button" class="btn btn-quiet btn-sm" data-bs-toggle="modal" data-bs-target="#limitModal">Set limit</button></div>
+    {% endif %}
+</section>
 
 <details class="filters" {% if filtered %}open{% endif %}>
     <summary>{{ icon('search') }}Search and filter</summary>
@@ -68,6 +78,9 @@
 {% endif %}
 {% endblock %}
 {% block sheets %}
+{% call sheet('limitModal', 'Monthly limit', 'For your personal expenses only. Nobody else sees it.') %}
+<form method="post" action="{{ url_for('set_monthly_limit') }}">{{ csrf() }}<div class="modal-body fields"><div><label class="form-label" for="monthlyLimit">Limit for each month</label><div class="money-input"><span aria-hidden="true">&#2547;</span><input class="form-control" id="monthlyLimit" name="monthly_limit" type="number" min="0" max="1000000000" step="0.01" inputmode="decimal" placeholder="No limit" value="{{ '%.0f'|format(current_user['monthly_limit']) if current_user['monthly_limit'] == current_user['monthly_limit']|int else current_user['monthly_limit'] }}"></div><p class="hint">Enter 0 to remove the limit.</p></div></div>{{ sheet_actions('Save limit') }}</form>
+{% endcall %}
 {% call sheet('addPersonalModal', 'Add personal expense', 'Visible only to you.') %}
 <form method="post" action="{{ url_for('personal_expenses') }}">{{ csrf() }}<div class="modal-body fields">{% with prefix = 'newPersonal' %}{% include '_personal_expense_fields.html' %}{% endwith %}</div>{{ sheet_actions('Add expense') }}</form>
 {% endcall %}

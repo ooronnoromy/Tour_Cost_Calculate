@@ -1,4 +1,4 @@
-{% from '_macros.html' import icon, csrf, sheet, sheet_actions, money_field, notes_field with context %}
+{% from '_macros.html' import icon, csrf, sheet, sheet_actions, money_field, notes_field, paid_by_field, converter with context %}
 {% set ep = request.endpoint %}
 {% set on_tour = ep == 'view_tour' %}
 {% set nav = [
@@ -12,7 +12,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#09132a">
+    <meta name="theme-color" content="#f7f5f9">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="TourCost">
     <title>{% block title %}TourCost Pro{% endblock %}</title>
@@ -24,7 +24,7 @@
         (function () {
             var saved = null;
             try { saved = localStorage.getItem('tourcost-theme'); } catch (error) { /* storage blocked */ }
-            document.documentElement.dataset.theme = saved || 'dark';
+            document.documentElement.dataset.theme = saved || 'light';
         })();
     </script>
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
@@ -94,9 +94,9 @@
     {{ csrf() }}
     <div class="modal-body fields">
         {% if not on_tour %}
-        <div><label class="form-label" for="quickTour">Tour</label><select class="form-select" id="quickTour" name="tour_id" required>{% for option in tour_options %}<option value="{{ option['id'] }}">{{ option['title'] }}</option>{% endfor %}</select></div>
+        <div><label class="form-label" for="quickTour">Tour</label><select class="form-select" id="quickTour" name="tour_id" required>{% for option in tour_options %}<option value="{{ option['id'] }}" data-names='{{ get_traveller_names(option)|tojson }}'>{{ option['title'] }}</option>{% endfor %}</select></div>
         {% endif %}
-        <div class="amount-hero">{{ money_field('expenseAmount') }}</div>
+        <div class="amount-hero">{{ money_field('expenseAmount') }}{{ converter('convert', 'expenseAmount', 'expenseNotes') }}</div>
         <div>
             <label class="form-label" for="expenseCategory">Category</label>
             <div class="chips" data-chips-for="expenseCategory">
@@ -104,7 +104,8 @@
             </div>
             <input class="form-control" id="expenseCategory" name="category" maxlength="60" placeholder="Pick one above or type your own" autocomplete="off" required>
         </div>
-        <div><label class="form-label" for="expenseDate">Date</label><input type="date" class="form-control" id="expenseDate" name="expense_date" value="{{ today_iso }}" required></div>
+        <div class="two-up"><div><label class="form-label" for="expenseDate">Date</label><input type="date" class="form-control" id="expenseDate" name="expense_date" value="{{ today_iso }}" required></div>
+        {{ paid_by_field('expensePaidBy', traveller_names if on_tour else (get_traveller_names(tour_options[0]) if tour_options else [])) }}</div>
         {{ notes_field('expenseNotes', 'e.g. Train tickets to Chattogram') }}
         {% if on_tour %}
         <dl class="preview" data-preview data-total="{{ costs['grand_total'] }}" data-travelers="{{ tour['travelers'] }}" aria-live="polite">

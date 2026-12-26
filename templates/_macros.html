@@ -3,9 +3,9 @@
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
 
 {# Budget line. The fill is money spent; the notch is how much of the trip has passed. #}
-{% macro pace(insights) %}
+{% macro pace(insights, time_label='trip days') %}
 <div class="pace {% if insights['over_budget'] %}is-over{% elif insights['budget_percent'] >= 80 %}is-near{% endif %}">
-    <div class="pace-track" role="img" aria-label="{{ '{:.0f}'.format(insights['budget_percent']) }}% of budget spent{% if insights['status'] == 'active' %}, {{ '{:.0f}'.format(insights['time_percent']) }}% of trip days gone{% endif %}">
+    <div class="pace-track" role="img" aria-label="{{ '{:.0f}'.format(insights['budget_percent']) }}% of budget spent{% if insights['status'] == 'active' %}, {{ '{:.0f}'.format(insights['time_percent']) }}% of {{ time_label }} gone{% endif %}">
         <span class="pace-fill" style="width: {{ insights['budget_progress'] }}%"></span>
         {% if insights['status'] == 'active' %}<i class="pace-now" style="left: {{ insights['time_percent'] }}%"></i>{% endif %}
     </div>
@@ -68,6 +68,23 @@
     <label class="form-label" for="{{ id }}">{{ label }}</label>
     <div class="money-input"><span aria-hidden="true">&#2547;</span><input class="form-control" id="{{ id }}" name="{{ name }}" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" placeholder="0.00" value="{{ value }}" required></div>
 </div>
+{% endmacro %}
+
+{# Who paid the bill. Blank is the shared tour fund. #}
+{% macro paid_by_field(id, names) %}
+<div><label class="form-label" for="{{ id }}">Paid by</label><select class="form-select" id="{{ id }}" name="paid_by"><option value="">Tour fund</option>{% for name in names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></div>
+{% endmacro %}
+
+{# Fills the amount from a foreign price. These inputs have no names, so only the taka amount is saved. #}
+{% macro converter(id, amount_id, notes_id) %}
+<details class="convert" data-convert="{{ amount_id }}" data-convert-notes="{{ notes_id }}">
+    <summary>{{ icon('convert') }}Paid in another currency</summary>
+    <div class="convert-fields">
+        <div><label class="form-label" for="{{ id }}Code">Currency</label><select class="form-select" id="{{ id }}Code" data-code>{% for code in ('USD', 'INR', 'EUR', 'GBP', 'AED', 'SAR', 'THB', 'MYR', 'SGD', 'NPR', 'LKR') %}<option>{{ code }}</option>{% endfor %}</select></div>
+        <div><label class="form-label" for="{{ id }}Foreign">Price</label><input class="form-control" id="{{ id }}Foreign" data-foreign type="number" min="0" step="any" inputmode="decimal" placeholder="0.00"></div>
+        <div><label class="form-label" for="{{ id }}Rate">&#2547; for 1 <span data-code-label>USD</span></label><input class="form-control" id="{{ id }}Rate" data-rate type="number" min="0" step="any" inputmode="decimal" placeholder="Rate"></div>
+    </div>
+</details>
 {% endmacro %}
 
 {% macro notes_field(id, placeholder='') %}

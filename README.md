@@ -30,6 +30,13 @@ An advanced Python web application for calculating and managing tour budgets.
 - Day-by-day plan and a shared checklist for every tour
 - Insights page with spending by month, category, and tour
 - Add an expense from any screen
+- Paid by: record when a traveller pays a bill directly, and count it towards their share
+- Tour fund balance: money received, spent, and left with the organiser
+- WhatsApp reminder for each traveller who still owes money
+- Enter a price in another currency with your own exchange rate
+- Private monthly limit for personal spending
+- Add the trip and its day plan to a phone or computer calendar
+- Full database backup download for the super admin
 - Share a tour summary by WhatsApp or copied text
 - Copy a tour as the starting point for a new one
 - Account page for changing your own name and password
